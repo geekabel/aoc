@@ -29,10 +29,10 @@ def test_the_tables_of_the_plan():
     for model in DEFAULT_TABLES.sensors.values():
         assert all(v == 1.0 for w in model.weathers for v in model.reliability[w])           # decision of C7
     camera = GUESSED.sensors["Camera"]
-    assert camera.bins == (30.0, 60.0, 80.0) and camera.weathers == ("clear", "rain")
-    assert list(camera.bin_of([0.0, 29.9, 30.0, 30.1, 60.0, 79.0, 80.0, 200.0, np.nan])) == [0, 0, 0, 1, 1, 2, 2, 2, 2]
+    assert camera.band_edges == (30.0, 60.0, 80.0) and camera.weathers == ("clear", "rain")
+    assert list(camera.band_of([0.0, 29.9, 30.0, 30.1, 60.0, 79.0, 80.0, 200.0, np.nan])) == [0, 0, 0, 1, 1, 2, 2, 2, 2]
     assert list(camera.detection_probability("rain", [10.0, 45.0, 70.0, 500.0])) == [0.85, 0.70, 0.45, 0.45]
-    assert list(camera.reliability_at("clear", [10.0, np.nan])) == [0.97, 0.90]           # an unknown distance takes the last bin
+    assert list(camera.reliability_at("clear", [10.0, np.nan])) == [0.97, 0.90]           # an unknown distance takes the last band
     for model in GUESSED.sensors.values():
         for weather in model.weathers:
             assert all(a >= b for a, b in zip(model.detection[weather], model.detection[weather][1:]))      # worse with the distance
@@ -49,7 +49,7 @@ def test_a_bad_table_is_refused():
     with pytest.raises(ValueError):
         SensorModel("X", 80.0, 120.0, (30.0, 80.0, 60.0), {"clear": (1, 1, 1)}, {"clear": (1, 1, 1)})
     with pytest.raises(ValueError):
-        SensorModel("X", 80.0, 120.0, (30.0, 60.0), {"clear": (1, 1, 1)}, {"clear": (1, 1)})                # the last bin is not the range
+        SensorModel("X", 80.0, 120.0, (30.0, 60.0), {"clear": (1, 1, 1)}, {"clear": (1, 1)})                # the last band is not the range
     with pytest.raises(ValueError):
         SensorModel("X", 80.0, 120.0, (30.0, 80.0), {"clear": (1, 1.2)}, {"clear": (1, 1)})
     with pytest.raises(ValueError):
@@ -87,7 +87,7 @@ def test_station_distance_and_the_misses_by_bin():
     assert counts["sensor_rows"] == len(local) and counts["cpm_rows"] == int((run.obs["src"] == "v2x").sum())
     kept_local = kept[kept["src"] != "v2x"]
     share = kept_local["range_m"].round(6).value_counts() / local.assign(r=r.round(6))["r"].value_counts()
-    assert share[30.0] == pytest.approx(0.85, abs=0.02) and share[60.0] == pytest.approx(0.70, abs=0.02)   # bins 0-30 and 30-60
+    assert share[30.0] == pytest.approx(0.85, abs=0.02) and share[60.0] == pytest.approx(0.70, abs=0.02)   # bands 0-30 and 30-60
     # a CPM row is kept exactly when its sender kept a sensor row about the object at the measurement time
     keys = set(zip(kept_local["rx_station"], kept_local["gt_match_id"], np.round(kept_local["t_meas"] * 1e6).astype(np.int64)))
     v2x = kept[kept["src"] == "v2x"]

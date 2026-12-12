@@ -44,7 +44,7 @@ def test_collector_by_hand():
     assert row["calibration_error"] == pytest.approx(expected_calibration_error(bel, hit), abs=1e-4)
     assert row["brier"] == pytest.approx(brier_score(bel, hit), abs=1e-4)
     assert row["sharpness"] == pytest.approx(np.mean(pl - bel), abs=1e-4)
-    assert row["coverage"] == pytest.approx(4 / 6, abs=1e-4)        # the high bin: 0.95 <= 1.0 <= 1.0 holds; the low bin: 0.15 <= 0.5 <= 0.4 fails
+    assert row["coverage"] == pytest.approx(4 / 6, abs=1e-4)        # the high interval: 0.95 <= 1.0 <= 1.0 holds; the low interval: 0.15 <= 0.5 <= 0.4 fails
     assert row["time_to_confident"] == 0.3 and row["confident_share"] == 0.75
     assert row["stale_rate"] is None and row["stale_objects"] == 0
     empty = _Collector().row()
@@ -152,8 +152,8 @@ def test_evaluation_against_a_recount(run, table):
         assert by_way.loc[way, "brier"] == pytest.approx(brier_score(values[:, 0], values[:, 1]), abs=1e-4)
         there = int(values[:, 1].sum())
         assert by_way.loc[way, "really_there"] == there and by_way.loc[way, "rmse"] == pytest.approx(np.sqrt(se[way] / (2 * there)), abs=1e-4)
-        bins = np.minimum((values[:, 0] * 10).astype(int), 9)                                                 # coverage: bin by bin, by hand
-        covered = sum((values[bins == b, 0].mean() <= values[bins == b, 1].mean() + 1e-9) * (bins == b).sum() for b in set(bins))
+        interval = np.minimum((values[:, 0] * 10).astype(int), 9)                                                 # coverage: intervaln by bin, by hand
+        covered = sum((values[interval == b, 0].mean() <= values[interval == b, 1].mean() + 1e-9) * (interval == b).sum() for b in set(interval))
         assert by_way.loc[way, "coverage"] == pytest.approx(covered / len(values), abs=1e-4)
         ghosts = values[values[:, 1] == 0]
         assert by_way.loc[way, "ghost_rate"] == pytest.approx(ghosts[:, 0].mean(), abs=1e-4) and by_way.loc[way, "ghost_objects"] == len(ghosts)

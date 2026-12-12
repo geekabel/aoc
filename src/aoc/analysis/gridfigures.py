@@ -82,7 +82,7 @@ def f02_alpha(results: str, path: str) -> dict:
 
 
 def f05_reliability(results: str, path: str, hold: float = 5.0) -> dict:
-    """F5: the reliability diagram of the belief, one curve per way, with the share of the objects per bin below."""
+    """F5: the reliability diagram of the belief, one curve per way, with the share of the objects per interval below."""
     rel = pd.read_csv(os.path.join(results, "d4", "reliability.csv"))
     rel = rel[rel["hold"] == hold]
     if not len(rel) or not (rel["count"] > 0).any():
@@ -96,22 +96,22 @@ def f05_reliability(results: str, path: str, hold: float = 5.0) -> dict:
         full = rel[rel["way"] == way].sort_values("bin")
         if not (full["count"] > 0).any():
             continue
-        r = full.where(full["count"] > 0)                                       # an empty bin breaks the line: no segment across it
+        r = full.where(full["count"] > 0)                                       # an empty interval breaks the line: no segment across it
         ax.plot(r["belief_mean"], r["share_there"], "-", color=COLORS[way], lw=1.0, marker=MARKERS[way], ms=3.2, mfc="white", mew=0.8, label=SHORT[way],
                 clip_on=False)
         ax2.bar(full["low"] + width * (k + 0.5), full["share_of_objects"], width=width, color=COLORS[way], lw=0)
         ece = float((full["count"] / full["count"].sum() * (full["belief_mean"].fillna(0) - full["share_there"].fillna(0)).abs()).sum())
-        numbers[way] = dict(pooled_calibration_error=round(ece, 4), top_bin_share_there=round(float(full.loc[full["bin"] == 9, "share_there"].iloc[0]), 4),
-                            top_bin_share_of_objects=round(float(full.loc[full["bin"] == 9, "share_of_objects"].iloc[0]), 4))
+        numbers[way] = dict(pooled_calibration_error=round(ece, 4), top_interval_share_there=round(float(full.loc[full["bin"] == 9, "share_there"].iloc[0]), 4),
+                            top_interval_share_of_objects=round(float(full.loc[full["bin"] == 9, "share_of_objects"].iloc[0]), 4))
     b0 = rel[(rel["way"] == "B0") & (rel["count"] > 0)]
-    if len(b0) == 1:                                                           # B0 has one bin: name the lone point
+    if len(b0) == 1:                                                           # B0 has one interval: name the lone point
         ax.annotate("B0", (float(b0["belief_mean"].iloc[0]), float(b0["share_there"].iloc[0])), xytext=(-12, -3), textcoords="offset points",
                     fontsize=7, color=COLORS["B0"])
     ax.set_ylabel("share of the fused objects really there")
     ax.set_ylim(0, 1.02)
     ax.legend(loc="lower left", bbox_to_anchor=(-0.02, 1.0), frameon=False, ncol=2, columnspacing=1.5, handlelength=1.6, borderaxespad=0.0)
     ax.grid(alpha=0.25, lw=0.4)
-    ax2.set_xlabel("belief that the object exists (bins of 0.1)")
+    ax2.set_xlabel("belief that the object exists (intervals of 0.1)")
     ax2.set_ylabel("share of\nthe objects")
     ax2.set_yscale("log")
     ax2.set_ylim(1e-3, 1.0)

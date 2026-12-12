@@ -179,9 +179,9 @@ def _h3_rows(base: pd.DataFrame, keys: list[str], against: str) -> pd.DataFrame:
     return table
 
 
-def reliability(bins: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
+def reliability(diagram: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
     """The reliability diagram summed over the evaluation runs, per the keys (hold and way, plus a factor if wanted)."""
-    b = bins[bins["kind"] == "evaluation"].copy()
+    b = diagram[diagram["kind"] == "evaluation"].copy()
     if not len(b):
         return pd.DataFrame(columns=keys + ["bin", "low", "high", "count", "runs", "belief_mean", "share_there", "plausibility_mean", "share_of_objects"])
     b["sum_belief"] = b["belief_mean"].fillna(0.0) * b["count"]
@@ -199,7 +199,7 @@ def reliability(bins: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
 
 def pooled_calibration_error(diagram: pd.DataFrame) -> float:
     """The calibration error of a summed reliability diagram: the gap between the mean belief and the share really there
-    per bin, weighted by the objects of the bin (object-weighted, unlike the mean of the per-run errors)."""
+    per interval, weighted by the objects of the interval (object-weighted, unlike the mean of the per-run errors)."""
     n = diagram["count"].to_numpy(dtype=float)
     if n.sum() == 0:
         return np.nan

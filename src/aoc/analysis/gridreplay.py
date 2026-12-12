@@ -124,7 +124,7 @@ def replay_run(folder: str, holds=DEFAULT_HOLDS, q_by_class: dict | None = None,
     for h in holds:
         rows = states[h].rows(run_id, models[h])
         out["metrics"].extend(rows.to_dict(orient="records"))
-        out["bins"].extend(states[h].bins(run_id, models[h]).to_dict(orient="records"))
+        out["bins"].extend(states[h].reliability_diagram(run_id, models[h]).to_dict(orient="records"))
     return out
 
 
@@ -177,7 +177,7 @@ def result_path(out_dir: str, number: int, holds) -> str:
 
 
 def aggregate(out_dir: str) -> dict:
-    """Reads every result file of the folder: the tables of metrics, bins and events, with the cell of each run."""
+    """Reads every result file of the folder: the tables of metrics, reliability diagrams and events, with the cell of each run."""
     metrics, bins, events = [], [], []
     for name in sorted(os.listdir(out_dir)) if os.path.isdir(out_dir) else []:
         if not (name.startswith("run-") and name.endswith(".json")):

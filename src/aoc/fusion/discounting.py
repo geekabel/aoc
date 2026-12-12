@@ -14,7 +14,7 @@ from typing import Mapping
 import numpy as np
 import pandas as pd
 
-from ..analysis.calibration import CalibrationBins, brier_score, expected_calibration_error, fit_scalar
+from ..analysis.calibration import CalibrationIntervals, brier_score, expected_calibration_error, fit_scalar
 from ..analysis.motion import true_motion
 from ..theory import reliability as theory
 from . import belief
@@ -179,7 +179,7 @@ def declared_reliability(objects: pd.DataFrame, model: TrustModel | None = None)
             if "range_m" in objects.columns:
                 distance = objects["range_m"].to_numpy(dtype=float, na_value=np.nan)
             else:
-                distance = np.full(len(objects), np.nan)                     # no distance: the last bin of the table
+                distance = np.full(len(objects), np.nan)                     # no distance: the last band of the table
             of_sensor = tables.reliability(names, model.weather or DEFAULT_WEATHER, distance, default=model.sensor_default)
         if model.sensor_reliability:
             constant = np.array([model.sensor_reliability.get(name, np.nan) if isinstance(name, str) else np.nan
@@ -242,7 +242,7 @@ def check_run(run: Run, model: TrustModel | None = None, evidence_model: Evidenc
     if model.law != "aoc":
         raise ValueError("the check compares the three laws: give a model with the law 'aoc'")
     models = {"full_trust": replace(model, law="full_trust"), "cutoff": replace(model, law="cutoff"), "aoc": model}
-    bins = {law: CalibrationBins() for law in LAWS}
+    calibration = {law: CalibrationIntervals() for law in LAWS}
     found = {(law, kind): 0 for law in LAWS for kind in _PROBLEMS}
     ticks = n_objects = 0
     kept: dict[str, list] = dict(spread=[], age=[], factor=[], hit=[], label=[], received=[], alpha=[], gone=[])
@@ -278,15 +278,15 @@ def check_run(run: Run, model: TrustModel | None = None, evidence_model: Evidenc
                     kept["received"].append(is_received(objects))
                     kept["alpha"].append(trusted.reliability)
                     kept["gone"].append(~objects["gt_match_id"].isin(tick.truth["obj_id"]).to_numpy(dtype=bool))
-                bins[law].add(after, hit)
+                calibration[law].add(after, hit)
     seconds = time.perf_counter() - start
 
     problems = ["the run holds no object"] if n_objects == 0 else []
     problems += ["%s: %s" % (LAW_NAMES[law], _PROBLEMS[kind] % count) for (law, kind), count in found.items() if count]
     measure = lambda value: round(value, 4) if n_objects else None
     out = dict(ticks=ticks, objects=n_objects, hold=hold, seconds=round(seconds, 1), problems=problems, result="PASS" if not problems else "FAIL",
-               calibration_error={law: measure(bins[law].error()) for law in LAWS}, brier={law: measure(bins[law].brier()) for law in LAWS},
-               calibration_table={law: bins[law].table() for law in LAWS})
+               calibration_error={law: measure(calibration[law].error()) for law in LAWS}, brier={law: measure(calibration[law].brier()) for law in LAWS},
+               calibration_table={law: calibration[law].table() for law in LAWS})
     if not n_objects:
         return out
     spread, age, factor, hit, label, received, alpha, gone = (np.concatenate(kept[name]) for name in kept)

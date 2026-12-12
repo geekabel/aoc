@@ -39,7 +39,7 @@ def test_the_numbers_of_the_figures(results, tmp_path):
     assert set(numbers) == {"passenger_car"} and numbers["passenger_car"]["q_fitted"] == 0.27          # the truck has no row in qfit.csv
     numbers = gridfigures.f05_reliability(str(results), str(tmp_path / "b.pdf"))
     assert numbers["B0"]["pooled_calibration_error"] == pytest.approx(0.1, abs=0.01) and numbers["B3"]["pooled_calibration_error"] == pytest.approx(0.0, abs=0.01)
-    assert numbers["B3"]["top_bin_share_of_objects"] == pytest.approx(100 / 280, abs=0.01)
+    assert numbers["B3"]["top_interval_share_of_objects"] == pytest.approx(100 / 280, abs=0.01)
     numbers = gridfigures.f07_awareness(str(results), str(tmp_path / "c.pdf"))
     b3 = numbers["B3"]["awareness_ratio"]
     assert b3[100][0] > b3[10][0] and all(b3[pen][3] == 90 for pen in (10, 25, 50, 100))          # the evaluation runs at the hold of 5 s only
