@@ -336,7 +336,7 @@ def test_the_ablation_runs_join_the_tables(tmp_path, monkeypatch):
     assert h4.loc[("aocdcc", "etsi"), "pass_load_12"] == "4/4" and h4.loc[("aocdcc", "etsi"), "pass_load_36"] == "0/4"   # 95 % of the bytes, same time
     assert h4.loc[("aocdcc", "etsi"), "h4"] == "FAIL" and h4.loc[("aoc", "etsi"), "conditions_expected"] == 12
     cells = result["cells"]
-    assert list(cells[(cells["density"] == "low") & (cells["pen"] == 25) & (cells["load"] == 36)]["rule"]) == list(control.RULE_ORDER)
+    assert list(cells[(cells["density"] == "low") & (cells["pen"] == 25) & (cells["load"] == 36)]["rule"]) == [r for r in control.RULE_ORDER if r != "fixed"]
     assert control.expected_conditions("aocdcc") == 8 and control.expected_conditions("etsi") == 12 and control.expected_conditions("foo") == 0
     assert "aocdcc" in result["summary"] and "272 of 272" in result["summary"]
     # a partial ablation (seeds 0 and 1) does not thin the means of the control rules
@@ -349,3 +349,40 @@ def test_the_ablation_runs_join_the_tables(tmp_path, monkeypatch):
     assert (loaded[loaded["rule"] != "aocdcc"]["seeds"] == 4).all() and (loaded[loaded["rule"] == "aocdcc"]["seeds"] == 2).all()
     h4 = result["h4"].set_index(["rule", "reference"])
     assert h4.loc[("aocdcc", "etsi"), "conditions"] == 8 and h4.loc[("aocdcc", "etsi"), "seed_pairs"] == 16
+
+
+def test_the_fixed_period_runs_join_the_tables(tmp_path, monkeypatch):
+    """The runs of the fixed-period baseline (design control_fixed, rule fixed) pair with the control runs of the same condition and
+    seed, on every condition, next to the ablation runs."""
+    root, root_abl, root_fixed, out = tmp_path / "control", tmp_path / "control_abl", tmp_path / "control_fixed", tmp_path / "out"
+    for folder, prefix, count in ((root, "aoc-control-%d", 240), (root_abl, "aoc-control_abl-%d", 32), (root_fixed, "aoc-control_fixed-%d", 48)):
+        for n in range(count):
+            d = folder / (prefix % n) / "parquet"
+            d.mkdir(parents=True)
+            (d / "export_summary.json").write_text("{}")
+    table = full_grid()
+
+    def fake_metrics(folder, run, warmup, range_m, hold, design=grid.CONTROL, offset=0):
+        cell = design.cell_of_run(run)
+        if design is grid.CONTROL:
+            row = table[table["run"] == run].iloc[0].to_dict()
+        else:                                                         # the extra rules: the bytes of aoc, the time of etsi
+            base = table[(table["density"] == cell["density"]) & (table["pen"] == cell["pen"]) & (table["load"] == cell["load"]) & (table["seed"] == cell["seed"])]
+            row = base[base["rule"] == "aoc"].iloc[0].to_dict()
+            row.update(rule=cell["rule"], time_above_target=float(base[base["rule"] == "etsi"]["time_above_target"].iloc[0]))
+        row.update(run=run + offset, design=design.config, warmup=warmup, range_m=range_m, hold=hold)
+        return row
+
+    monkeypatch.setattr(control, "run_metrics", fake_metrics)
+    result = control.analyse(str(root), str(out), ablation_root=str(root_abl), fixed_root=str(root_fixed), log=lambda *a: None)
+    runs, pairs, h4, cells = result["runs"], result["pairs"], result["h4"].set_index(["rule", "reference"]), result["cells"]
+    assert len(runs) == 320 and (runs[runs["design"] == "control_fixed"]["run"] >= 2000).all() and os.path.isfile(out / "runs_fixed.csv")
+    fixed = pairs[(pairs["rule"] == "fixed") & (pairs["reference"] == "etsi")]
+    assert len(fixed) == 48 and (fixed["bytes_ratio"] == pairs[(pairs["rule"] == "aoc") & (pairs["reference"] == "etsi")]["bytes_ratio"].values).all()
+    assert h4.loc[("fixed", "etsi"), "conditions_expected"] == 12 and h4.loc[("fixed", "etsi"), "conditions"] == 12
+    assert control.expected_conditions("fixed") == 12
+    assert list(cells[(cells["density"] == "low") & (cells["pen"] == 25) & (cells["load"] == 36)]["rule"]) == list(control.RULE_ORDER)
+    assert "the fixed:" in result["summary"] and "320 of 320" in result["summary"]
+    # the baseline alone, without the ablation
+    result = control.analyse(str(root), str(out), fixed_root=str(root_fixed), refresh=True, log=lambda *a: None)
+    assert len(result["runs"]) == 288 and "ablation" not in result["summary"]

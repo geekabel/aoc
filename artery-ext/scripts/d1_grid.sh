@@ -32,6 +32,8 @@
 #   bash d1_grid.sh --control                the 240 runs of the control grid that are not done yet (task E2; hours)
 #   bash d1_grid.sh --control-abl            the 32 runs of the sender-side ablation of E4 (the AoC rule with n = 2 once DCC
 #                                            holds the interval at 0.25 s, 12 and 36 load stations); --runs and --seeds work
+#   bash d1_grid.sh --control-fixed          the 48 runs of the fixed-period baseline (1 s moving, 4.5 s stopped) on the
+#                                            conditions of the control grid; --runs and --seeds work
 #   bash d1_grid.sh --control --runs 3,17-20 these run numbers of the control grid
 #   bash d1_grid.sh --control --seeds 0,1    the runs of the seeds 0 and 1 of every cell (120 runs): a first pass over the whole
 #                                            design, before the seeds 2 and 3
@@ -105,7 +107,7 @@ CMAKE_FILE="$ARTERY_DIR/scenarios/CMakeLists.txt"
 LIB="$BUILD_DIR/scenarios/aoc/libartery_aoc.so"
 CONFIG="grid"
 N_RUNS=432
-DESIGN="grid"                                     # grid, control (task E2) or control_abl (task E4): the run numbers and the index
+DESIGN="grid"                                     # grid, control, control_abl or control_fixed: the run numbers and the index
 SCENARIO="$D1_DIR/d1_make_scenario.py"
 
 if [ -t 1 ]; then G=$'\033[32m'; R=$'\033[31m'; Y=$'\033[33m'; N=$'\033[0m'
@@ -807,6 +809,10 @@ D1_FILE_EOF
 // With repeatsLoaded > 0 (the ablation of E4) the rule uses repeatsLoaded reports per age limit instead of repeats
 // once DCC holds the generation interval at or above loadedInterval: more reports where the channel loses them.
 //
+// generationRule = "fixed": the mechanics of the AoC rule (new object at once, state change at once, an object due when
+// its report would be older than its period at the next evaluation) with a period per state instead of a curve:
+// fixedPeriodMoving for a moving object, fixedPeriodStopped for a stopped one. The baseline of the AoC rule.
+//
 // Each received CPM is dropped with probability dropProbability, before the service reads it (the random numbers
 // of the module, so a seed set gives the same drops). A dropped CPM is announced with the signal CpmDropped, which
 // the AoC logger writes to cpm_drop.csv.
@@ -820,7 +826,7 @@ simple AocCpService extends CpService
         @signal[CpmDropped](type=artery::CpObject);
         double dropProbability = default(0.0);     // 0 to 1 (excluded): each received CPM is lost with this probability
 
-        string generationRule = default("etsi");   // "etsi", "etsi_abs" or "aoc"
+        string generationRule = default("etsi");   // "etsi", "etsi_abs", "aoc" or "fixed"
         double targetAlpha = default(0.9);         // the target reliability at the receivers
         double tolerance @unit(m) = default(1.5m); // the tolerance eps of the reliability
         double delayEstimate @unit(s) = default(0.1s);  // the delay d the sender assumes between its measurement and the reception
@@ -841,6 +847,8 @@ simple AocCpService extends CpService
         double deviationFraction = default(0.0);   // send when the receiver's prediction is off by this fraction of the tolerance; 0 turns it off
         double maxPeriod @unit(s) = default(4.5s); // the period of an object never exceeds this: the receivers forget an object after their hold (5 s)
         bool emptyCpm = default(false);            // send a CPM at every generation step even when nothing is due
+        double fixedPeriodMoving @unit(s) = default(1s);     // the period of a moving object under "fixed"
+        double fixedPeriodStopped @unit(s) = default(4.5s);  // the period of a stopped object under "fixed"
 }
 D1_FILE_EOF
     put_file "$EXT_DIR/AocCpService.h" <<'D1_FILE_EOF' || return 1
@@ -911,7 +919,10 @@ private:
 
     // the AoC rule
     bool mAocRule = false;
+    bool mFixedRule = false;      // the fixed-period baseline: the mechanics of the AoC rule with a period per state, not per curve
     bool mEtsiAbsolute = false;   // the rules of ETSI with the position change taken on the absolute position
+    double mFixedPeriodMoving = 1.0;   // the period of a moving object under the fixed rule, s
+    double mFixedPeriodStopped = 4.5;  // the period of a stopped object under the fixed rule, s
     double mTargetAlpha = 0.9;
     double mTolerance = 1.5;      // eps, m
     double mDelayEstimate = 0.1;  // d, s: the delay the sender assumes between its measurement and the reception
@@ -982,6 +993,11 @@ D1_FILE_EOF
  * absolute position (CpService takes it on the position relative to the sender, so a sender that moves sends every
  * stopped object it sees at every step), and that a CPM goes out only when something is due (emptyCpm as above;
  * the standard allows a generation event to produce no CPM). The control grid compares the AoC rule with both.
+ *
+ * With generationRule = "fixed" the service runs the mechanics of the AoC rule (new object at once, state change at
+ * once, an object due when its report would be older than its period at the next evaluation) with a period that does
+ * not come from a curve: fixedPeriodMoving for a moving object, fixedPeriodStopped for a stopped one. It is the
+ * baseline that separates what the class brings from what the motion state brings.
  *
  * The loss (dropProbability) is drawn per received CPM, independently, with the random number generator of
  * the module: the same seed set gives the same drops. A dropped CPM never reaches the service, so the
@@ -1156,13 +1172,22 @@ void AocCpService::initialize()
 
     const std::string rule = par("generationRule").stdstringValue();
     mAocRule = false;
+    mFixedRule = false;
     mEtsiAbsolute = false;
     if (rule == "aoc") {
         mAocRule = true;
+    } else if (rule == "fixed") {
+        mAocRule = true;
+        mFixedRule = true;
     } else if (rule == "etsi_abs") {
         mEtsiAbsolute = true;
     } else if (rule != "etsi") {
-        throw cRuntimeError("AocCpService: generationRule must be 'etsi', 'etsi_abs' or 'aoc', not '%s'", rule.c_str());
+        throw cRuntimeError("AocCpService: generationRule must be 'etsi', 'etsi_abs', 'aoc' or 'fixed', not '%s'", rule.c_str());
+    }
+    mFixedPeriodMoving = par("fixedPeriodMoving");
+    mFixedPeriodStopped = par("fixedPeriodStopped");
+    if (!(mFixedPeriodMoving > 0.0) || !(mFixedPeriodStopped > 0.0)) {
+        throw cRuntimeError("AocCpService: fixedPeriodMoving and fixedPeriodStopped must be positive");
     }
     mTargetAlpha = par("targetAlpha");
     mTolerance = par("tolerance");
@@ -1191,7 +1216,9 @@ void AocCpService::initialize()
     }
     mGenStep = mGenCpmMin;
 
-    if (mAocRule) {
+    if (mFixedRule) {
+        EV_INFO << "AocCpService: fixed periods: moving " << mFixedPeriodMoving << " s, stopped " << mFixedPeriodStopped << " s\n";
+    } else if (mAocRule) {
         // the periods of the rule for the classes named, for the log of the run
         for (const auto& entry : mQByClass) {
             Curve c{entry.second, mSigmaX, mSigmaV};
@@ -1460,8 +1487,8 @@ bool AocCpService::checkPerceivedObjectTrigger(const SimTime& T_now)
         } else {
             // the rule of the note: the report must not be older than the period at the next evaluation. The curve is the
             // one of the report the receiver holds (its class and its state), not of the object now
-            const Curve curve = curveOf(po, mem.stoppedSent);
-            const double T = period(curve, mTargetAlpha, mTolerance, mDelayEstimate, repeatsNow(), mMaxPeriod);
+            const double T = mFixedRule ? (mem.stoppedSent ? mFixedPeriodStopped : mFixedPeriodMoving)
+                                        : period(curveOf(po, mem.stoppedSent), mTargetAlpha, mTolerance, mDelayEstimate, repeatsNow(), mMaxPeriod);
             const double lag = refLag + std::max(0L, po.measurementDeltaTimeMs) / 1000.0;
             const double age = (T_now - mem.included).dbl() + lag;
             if (age + stepShort > T + tiny) {
@@ -1759,6 +1786,7 @@ write_scenario() {
 #   control_quick  three runs of 60 s (low, 100): the generation rules etsi, etsi_abs and aoc of AocCpService (task E1)
 #   control_load   four runs of 60 s (high, 100, etsi): the channel load levels 0, 12, 24 and 36 load stations
 #   control_abl    2 x 2 x 2 x 4 = 32 runs of 330 s: the AoC rule with n = 2 once DCC limits the service (task E4), 12 and 36 stations
+#   control_fixed  2 x 2 x 3 x 4 = 48 runs of 330 s: the fixed-period baseline (1 s moving, 4.5 s stopped) on the conditions of control
 #
 # Run with the AoC library loaded (d1_grid.sh does it, one process per run number):
 #   python3 tools/run_artery.py -l build/run-artery.ini -s scenarios/aoc-grid -- -u Cmdenv -c grid -r 0
@@ -1896,6 +1924,23 @@ description = "control ablation (E4): the AoC rule with n = 2 once DCC holds the
 *.node[*].middleware.CP.repeats = 1
 *.node[*].middleware.CP.repeatsLoaded = 2
 *.node[*].middleware.CP.loadedInterval = 0.25s
+*.node[*].middleware.CP.objectInclusionConfig = 1
+*.node[*].middleware.CP.withDccRestriction = true
+*.node[*].middleware.CP.minInterval = 0.1s
+*.node[*].middleware.CP.maxInterval = 1s
+*.staticNodes.nodes = xmldoc("load_${load}.xml")
+repeat = 4
+
+[Config control_fixed]
+description = "the fixed-period baseline: the mechanics of the AoC rule with 1 s for a moving object and 4.5 s for a stopped one, 4 seeds"
+# run = ((d * 2 + p) * 3 + l) * 4 + repetition (aoc.analysis.grid.CONTROL_FIXED); the repetition sets the traffic, as in
+# [Config control], so run (d, p, l, repetition) here pairs with the runs of the same condition and seed there
+*.traci.launcher.sumocfg = "control_${density=low,high}_p${pen=25,100}.sumo.cfg"
+*.node[*].middleware.services = xmldoc("services-control.xml")
+*.aocLogger.label = "${rule=fixed}-${load=0,12,36}"
+*.node[*].middleware.CP.generationRule = "fixed"
+*.node[*].middleware.CP.fixedPeriodMoving = 1s
+*.node[*].middleware.CP.fixedPeriodStopped = 4.5s
 *.node[*].middleware.CP.objectInclusionConfig = 1
 *.node[*].middleware.CP.withDccRestriction = true
 *.node[*].middleware.CP.minInterval = 0.1s
@@ -3370,7 +3415,10 @@ CONTROL = Design("control", {"density": ("low", "high"), "pen": (25, 100), "rule
 # the sender-side ablation of E4: the AoC rule with n = 2 once DCC holds the generation interval at 0.25 s or more, on the
 # loaded conditions of the control grid (the same seeds give the same traffic, so its runs pair with the control runs)
 CONTROL_ABL = Design("control_abl", {"density": ("low", "high"), "pen": (25, 100), "rule": ("aocdcc",), "load": (12, 36)}, 4)
-DESIGNS = {"grid": GRID, "control": CONTROL, "control_abl": CONTROL_ABL}
+# the fixed-period baseline: the mechanics of the AoC rule with a period per state (1 s moving, 4.5 s stopped), on every
+# condition of the control grid, paired with its runs the same way
+CONTROL_FIXED = Design("control_fixed", {"density": ("low", "high"), "pen": (25, 100), "rule": ("fixed",), "load": (0, 12, 36)}, 4)
+DESIGNS = {"grid": GRID, "control": CONTROL, "control_abl": CONTROL_ABL, "control_fixed": CONTROL_FIXED}
 
 
 def run_number(density: str, pen: int, msg: str, seed: int) -> int:
@@ -3539,7 +3587,7 @@ def compact(numbers: list) -> str:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Index and check the exported runs of the core grid (task D1) or of the control grid (task E2).")
     ap.add_argument("root", help="the results folder of the grid (holds the run folders aoc-<config>-<n>)")
-    ap.add_argument("--design", choices=sorted(DESIGNS), default="grid", help="the design: grid (default), control or control_abl")
+    ap.add_argument("--design", choices=sorted(DESIGNS), default="grid", help="the design: grid (default), control, control_abl or control_fixed")
     ap.add_argument("--out", default=None, help="write the index (one row per run) to this CSV file")
     ap.add_argument("--missing", default=None, help="write the missing run numbers, one per line, to this file")
     ap.add_argument("--list", action="store_true", help="print the table of the runs (run number, cell, seed) and stop")
@@ -3691,11 +3739,13 @@ seed_runs() {
     echo "$out" | tr -s ' ' | sed 's/^ //'
 }
 N_SEEDS=12
-if [ "${1:-}" = "--control" ] || [ "${1:-}" = "--control-abl" ]; then   # the control grid (E2) or its ablation (E4): another design
+if [ "${1:-}" = "--control" ] || [ "${1:-}" = "--control-abl" ] || [ "${1:-}" = "--control-fixed" ]; then   # the control grid, its ablation, its fixed-period baseline
     if [ "$1" = "--control" ]; then
         DESIGN="control"; CONFIG="control"; N_RUNS=240; N_SEEDS=4
-    else
+    elif [ "$1" = "--control-abl" ]; then
         DESIGN="control_abl"; CONFIG="control_abl"; N_RUNS=32; N_SEEDS=4
+    else
+        DESIGN="control_fixed"; CONFIG="control_fixed"; N_RUNS=48; N_SEEDS=4
     fi
     shift
     case "${1:-}" in
@@ -3844,7 +3894,7 @@ step_done "scenario" "OK" "road with $N_CROSS crossings and $N_POLY buildings in
 write_exporter || finish_fail "Cannot write $EXPORTER." "Check the rights of $D1_DIR." "" ""
 
 # ---- step 3: the runs, several at a time, each exported as soon as it ends
-if [ "$CONFIG" = "grid" ] || [ "$CONFIG" = "control" ] || [ "$CONFIG" = "control_abl" ]; then
+if [ "$CONFIG" = "grid" ] || [ "$CONFIG" = "control" ] || [ "$CONFIG" = "control_abl" ] || [ "$CONFIG" = "control_fixed" ]; then
     RES="$D1_DIR/results/$CONFIG"                    # one fixed folder: a grid is run in several sittings
 else
     RES="$D1_DIR/results/$(date +%Y%m%d-%H%M%S)-$CONFIG"
@@ -3908,7 +3958,7 @@ fi
 
 # ---- step 4: index the results (the grid) or sum up the run (quick)
 T0=$(date +%s)
-if [ "$CONFIG" = "grid" ] || [ "$CONFIG" = "control" ] || [ "$CONFIG" = "control_abl" ]; then
+if [ "$CONFIG" = "grid" ] || [ "$CONFIG" = "control" ] || [ "$CONFIG" = "control_abl" ] || [ "$CONFIG" = "control_fixed" ]; then
     say "Indexing the results."
     SUMMARY="$(index_results "$RES" 2>&1)"
     IRC=$?
@@ -3978,7 +4028,7 @@ fi
 ln -sfn "$RES" "$D1_DIR/latest"
 
 EXTRA="where the files are:"$'\n'"  results:       $RES  (also $D1_DIR/latest)"$'\n'"  one run:       $RES/aoc-$CONFIG-N/parquet (the CSV logs packed as .csv.gz)"
-{ [ "$CONFIG" = "grid" ] || [ "$CONFIG" = "control" ] || [ "$CONFIG" = "control_abl" ]; } && EXTRA="$EXTRA"$'\n'"  index:         $RES/d1_index.csv, missing runs in $RES/d1_missing.txt, progress in $RES/progress.txt"
+{ [ "$CONFIG" = "grid" ] || [ "$CONFIG" = "control" ] || [ "$CONFIG" = "control_abl" ] || [ "$CONFIG" = "control_fixed" ]; } && EXTRA="$EXTRA"$'\n'"  index:         $RES/d1_index.csv, missing runs in $RES/d1_missing.txt, progress in $RES/progress.txt"
 if [ "$N_FAILED" -gt 0 ]; then
     FIRST="$(echo "$FAILED_RUNS" | awk '{print $1}')"
     HINT="Read $RES/run-$FIRST.log and $RES/aoc-$CONFIG-$FIRST/export.log. "
@@ -3988,7 +4038,7 @@ if [ "$N_FAILED" -gt 0 ]; then
     finish_fail "$N_FAILED run(s) ended with an error or did not export." "$HINT" "$RES" "$SUMMARY"$'\n'"log excerpt of run $FIRST:"$'\n'"$(grep -v '^[[:space:]]*$' "$RES/run-$FIRST.log" | tail -n 10 | cut -c1-300)"
 fi
 VERDICT="PASS"
-if { [ "$CONFIG" = "grid" ] || [ "$CONFIG" = "control" ] || [ "$CONFIG" = "control_abl" ]; } && [ "$IRC" -ne 0 ]; then VERDICT="PASS (this sitting; the grid is not complete yet)"; fi
+if { [ "$CONFIG" = "grid" ] || [ "$CONFIG" = "control" ] || [ "$CONFIG" = "control_abl" ] || [ "$CONFIG" = "control_fixed" ]; } && [ "$IRC" -ne 0 ]; then VERDICT="PASS (this sitting; the grid is not complete yet)"; fi
 write_report "$VERDICT" "$RES" "$SUMMARY" "$EXTRA"
 echo
 printf '%s\n' "$REPORT_TEXT"

@@ -325,3 +325,27 @@ def test_the_ablation_design_and_configuration():
     assert "int repeatsLoaded = default(0);" in ned and "double loadedInterval @unit(s) = default(0.25s);" in ned
     script = (ROOT / "artery-ext" / "scripts" / "d1_grid.sh").read_text(encoding="utf-8")
     assert 'DESIGN="control_abl"; CONFIG="control_abl"; N_RUNS=32; N_SEEDS=4' in script
+
+
+def test_the_fixed_period_design_and_configuration():
+    """The fixed-period baseline: 48 runs of the rule fixed on every condition of the control grid, paired with its runs by the
+    repetition; the service takes the rule and its two periods."""
+    f = grid.CONTROL_FIXED
+    assert f.n_runs == 48 and f.names == ("density", "pen", "rule", "load") and f.factors["rule"] == ("fixed",) and f.factors["load"] == (0, 12, 36)
+    assert f.cell_of_run(0) == dict(density="low", pen=25, rule="fixed", load=0, seed=0, kind="evaluation")
+    assert f.run_number(3, density="high", pen=100, rule="fixed", load=36) == 47
+    assert grid.DESIGNS["control_fixed"] is f
+    ini = configparser.ConfigParser(interpolation=None, strict=False)
+    ini.read(ROOT / "artery-ext" / "grid" / "omnetpp.ini")
+    fixed = ini["Config control_fixed"]
+    assert fixed["*.traci.launcher.sumocfg"] == '"control_${density=low,high}_p${pen=25,100}.sumo.cfg"'
+    assert fixed["*.aoclogger.label"] == '"${rule=fixed}-${load=0,12,36}"' and fixed["repeat"] == "4"
+    assert fixed["*.node[*].middleware.cp.generationrule"] == '"fixed"'
+    assert fixed["*.node[*].middleware.cp.fixedperiodmoving"] == "1s" and fixed["*.node[*].middleware.cp.fixedperiodstopped"] == "4.5s"
+    assert fixed["*.node[*].middleware.cp.withdccrestriction"] == "true" and fixed["*.staticnodes.nodes"] == 'xmldoc("load_${load}.xml")'
+    ned = (ROOT / "artery-ext" / "aoc" / "AocCpService.ned").read_text(encoding="utf-8")
+    assert "double fixedPeriodMoving @unit(s) = default(1s);" in ned and "double fixedPeriodStopped @unit(s) = default(4.5s);" in ned
+    source = (ROOT / "artery-ext" / "aoc" / "AocCpService.cc").read_text(encoding="utf-8")
+    assert 'rule == "fixed"' in source and "mFixedRule ? (mem.stoppedSent ? mFixedPeriodStopped : mFixedPeriodMoving)" in source
+    script = (ROOT / "artery-ext" / "scripts" / "d1_grid.sh").read_text(encoding="utf-8")
+    assert 'DESIGN="control_fixed"; CONFIG="control_fixed"; N_RUNS=48; N_SEEDS=4' in script

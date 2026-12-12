@@ -32,6 +32,8 @@
 #   bash d1_grid.sh --control                the 240 runs of the control grid that are not done yet (task E2; hours)
 #   bash d1_grid.sh --control-abl            the 32 runs of the sender-side ablation of E4 (the AoC rule with n = 2 once DCC
 #                                            holds the interval at 0.25 s, 12 and 36 load stations); --runs and --seeds work
+#   bash d1_grid.sh --control-fixed          the 48 runs of the fixed-period baseline (1 s moving, 4.5 s stopped) on the
+#                                            conditions of the control grid; --runs and --seeds work
 #   bash d1_grid.sh --control --runs 3,17-20 these run numbers of the control grid
 #   bash d1_grid.sh --control --seeds 0,1    the runs of the seeds 0 and 1 of every cell (120 runs): a first pass over the whole
 #                                            design, before the seeds 2 and 3
@@ -105,7 +107,7 @@ CMAKE_FILE="$ARTERY_DIR/scenarios/CMakeLists.txt"
 LIB="$BUILD_DIR/scenarios/aoc/libartery_aoc.so"
 CONFIG="grid"
 N_RUNS=432
-DESIGN="grid"                                     # grid, control (task E2) or control_abl (task E4): the run numbers and the index
+DESIGN="grid"                                     # grid, control, control_abl or control_fixed: the run numbers and the index
 SCENARIO="$D1_DIR/d1_make_scenario.py"
 
 if [ -t 1 ]; then G=$'\033[32m'; R=$'\033[31m'; Y=$'\033[33m'; N=$'\033[0m'
@@ -394,11 +396,13 @@ seed_runs() {
     echo "$out" | tr -s ' ' | sed 's/^ //'
 }
 N_SEEDS=12
-if [ "${1:-}" = "--control" ] || [ "${1:-}" = "--control-abl" ]; then   # the control grid (E2) or its ablation (E4): another design
+if [ "${1:-}" = "--control" ] || [ "${1:-}" = "--control-abl" ] || [ "${1:-}" = "--control-fixed" ]; then   # the control grid, its ablation, its fixed-period baseline
     if [ "$1" = "--control" ]; then
         DESIGN="control"; CONFIG="control"; N_RUNS=240; N_SEEDS=4
-    else
+    elif [ "$1" = "--control-abl" ]; then
         DESIGN="control_abl"; CONFIG="control_abl"; N_RUNS=32; N_SEEDS=4
+    else
+        DESIGN="control_fixed"; CONFIG="control_fixed"; N_RUNS=48; N_SEEDS=4
     fi
     shift
     case "${1:-}" in
@@ -547,7 +551,7 @@ step_done "scenario" "OK" "road with $N_CROSS crossings and $N_POLY buildings in
 write_exporter || finish_fail "Cannot write $EXPORTER." "Check the rights of $D1_DIR." "" ""
 
 # ---- step 3: the runs, several at a time, each exported as soon as it ends
-if [ "$CONFIG" = "grid" ] || [ "$CONFIG" = "control" ] || [ "$CONFIG" = "control_abl" ]; then
+if [ "$CONFIG" = "grid" ] || [ "$CONFIG" = "control" ] || [ "$CONFIG" = "control_abl" ] || [ "$CONFIG" = "control_fixed" ]; then
     RES="$D1_DIR/results/$CONFIG"                    # one fixed folder: a grid is run in several sittings
 else
     RES="$D1_DIR/results/$(date +%Y%m%d-%H%M%S)-$CONFIG"
@@ -611,7 +615,7 @@ fi
 
 # ---- step 4: index the results (the grid) or sum up the run (quick)
 T0=$(date +%s)
-if [ "$CONFIG" = "grid" ] || [ "$CONFIG" = "control" ] || [ "$CONFIG" = "control_abl" ]; then
+if [ "$CONFIG" = "grid" ] || [ "$CONFIG" = "control" ] || [ "$CONFIG" = "control_abl" ] || [ "$CONFIG" = "control_fixed" ]; then
     say "Indexing the results."
     SUMMARY="$(index_results "$RES" 2>&1)"
     IRC=$?
@@ -681,7 +685,7 @@ fi
 ln -sfn "$RES" "$D1_DIR/latest"
 
 EXTRA="where the files are:"$'\n'"  results:       $RES  (also $D1_DIR/latest)"$'\n'"  one run:       $RES/aoc-$CONFIG-N/parquet (the CSV logs packed as .csv.gz)"
-{ [ "$CONFIG" = "grid" ] || [ "$CONFIG" = "control" ] || [ "$CONFIG" = "control_abl" ]; } && EXTRA="$EXTRA"$'\n'"  index:         $RES/d1_index.csv, missing runs in $RES/d1_missing.txt, progress in $RES/progress.txt"
+{ [ "$CONFIG" = "grid" ] || [ "$CONFIG" = "control" ] || [ "$CONFIG" = "control_abl" ] || [ "$CONFIG" = "control_fixed" ]; } && EXTRA="$EXTRA"$'\n'"  index:         $RES/d1_index.csv, missing runs in $RES/d1_missing.txt, progress in $RES/progress.txt"
 if [ "$N_FAILED" -gt 0 ]; then
     FIRST="$(echo "$FAILED_RUNS" | awk '{print $1}')"
     HINT="Read $RES/run-$FIRST.log and $RES/aoc-$CONFIG-$FIRST/export.log. "
@@ -691,7 +695,7 @@ if [ "$N_FAILED" -gt 0 ]; then
     finish_fail "$N_FAILED run(s) ended with an error or did not export." "$HINT" "$RES" "$SUMMARY"$'\n'"log excerpt of run $FIRST:"$'\n'"$(grep -v '^[[:space:]]*$' "$RES/run-$FIRST.log" | tail -n 10 | cut -c1-300)"
 fi
 VERDICT="PASS"
-if { [ "$CONFIG" = "grid" ] || [ "$CONFIG" = "control" ] || [ "$CONFIG" = "control_abl" ]; } && [ "$IRC" -ne 0 ]; then VERDICT="PASS (this sitting; the grid is not complete yet)"; fi
+if { [ "$CONFIG" = "grid" ] || [ "$CONFIG" = "control" ] || [ "$CONFIG" = "control_abl" ] || [ "$CONFIG" = "control_fixed" ]; } && [ "$IRC" -ne 0 ]; then VERDICT="PASS (this sitting; the grid is not complete yet)"; fi
 write_report "$VERDICT" "$RES" "$SUMMARY" "$EXTRA"
 echo
 printf '%s\n' "$REPORT_TEXT"

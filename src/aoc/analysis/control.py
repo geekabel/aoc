@@ -18,8 +18,9 @@ TOLERANCE = rulecheck.H4_TOLERANCE               # one point on the time above t
 verdict = rulecheck.h4_verdict                   # the verdict of one pair, shared with aoc-rulecheck --against
 REFERENCES = ("etsi", "etsi_abs")
 AOC_RULES = ("aoc", "aoc2", "aocdev", "aocdcc")
-RULE_ORDER = tuple(grid.CONTROL.factors["rule"]) + tuple(grid.CONTROL_ABL.factors["rule"])     # the order of the rules in the tables
-ABLATION_OFFSET = 1000                           # the run numbers of the ablation runs in the tables: 1000 + the run number of the design
+RULE_ORDER = tuple(grid.CONTROL.factors["rule"]) + ("aocdcc", "fixed")     # the order of the rules in the tables
+# the designs run next to the control grid: name -> (design, offset of its run numbers in the tables, cache file)
+EXTRA_DESIGNS = {"ablation": (grid.CONTROL_ABL, 1000, "runs_abl.csv"), "fixed": (grid.CONTROL_FIXED, 2000, "runs_fixed.csv")}
 CONDITION = ["density", "pen", "load"]           # a condition of the grid: the rules are compared inside it
 OPTION_COLUMNS = ["exported", "warmup", "range_m", "hold"]                 # what the cache checks before it reuses a row
 RUN_COLUMNS = ["run", "design", "density", "pen", "rule", "load", "seed", "seconds", "senders", "present_s", "cpm_rate_hz", "bytes_per_s",
@@ -370,9 +371,9 @@ def condition_frontier_counts(front: pd.DataFrame, measure: str) -> dict:
 
 
 def format_summary(runs: pd.DataFrame, cell_table: pd.DataFrame, cell_pair_table: pd.DataFrame, h4: pd.DataFrame, front: pd.DataFrame,
-                   design: grid.Design = grid.CONTROL, with_ablation: bool = False) -> str:
-    expected_runs = design.n_runs + (grid.CONTROL_ABL.n_runs if with_ablation else 0)
-    lines = ["the control grid: %s" % design.describe() + (("; the ablation: %s" % grid.CONTROL_ABL.describe()) if with_ablation else ""),
+                   design: grid.Design = grid.CONTROL, extras=()) -> str:
+    expected_runs = design.n_runs + sum(EXTRA_DESIGNS[name][0].n_runs for name in extras)
+    lines = ["the control grid: %s" % design.describe() + "".join("; the %s: %s" % (name, EXTRA_DESIGNS[name][0].describe()) for name in extras),
              "runs read: %d of %d; conditions (density/pen/load) with at least one run: %d of 12; seeds per condition and rule in the means: %s" % (
                  len(runs), expected_runs, runs.groupby(CONDITION).ngroups if len(runs) else 0,
                  "none" if not len(cell_table) else "%d to %d" % (cell_table["seeds"].min(), cell_table["seeds"].max())),
@@ -423,13 +424,17 @@ def format_summary(runs: pd.DataFrame, cell_table: pd.DataFrame, cell_pair_table
 
 
 def analyse(root: str, out: str, warmup: float = 60.0, range_m: float = 200.0, hold: float = 5.0, jobs: int = 1, references=REFERENCES,
-            design: grid.Design = grid.CONTROL, refresh: bool = False, log=print, ablation_root: str | None = None) -> dict:
+            design: grid.Design = grid.CONTROL, refresh: bool = False, log=print, ablation_root: str | None = None,
+            fixed_root: str | None = None) -> dict:
     unknown = [r for r in references if r not in design.factors["rule"]]
     if unknown:
         raise ValueError("unknown reference rule(s) %s; the rules are %s" % (", ".join(unknown), ", ".join(design.factors["rule"])))
     runs = collect(root, out, warmup, range_m, hold, jobs, design, refresh, log)
-    if ablation_root:
-        extra = collect(ablation_root, out, warmup, range_m, hold, jobs, grid.CONTROL_ABL, refresh, log, cache_name="runs_abl.csv", offset=ABLATION_OFFSET)
+    extra_roots = {"ablation": ablation_root, "fixed": fixed_root}
+    extras = tuple(name for name in EXTRA_DESIGNS if extra_roots[name])
+    for name in extras:
+        extra_design, offset, cache_name = EXTRA_DESIGNS[name]
+        extra = collect(extra_roots[name], out, warmup, range_m, hold, jobs, extra_design, refresh, log, cache_name=cache_name, offset=offset)
         if len(extra):
             runs = pd.concat([runs, extra], ignore_index=True) if len(runs) else extra
     pair_table = pairs(runs, references, log) if len(runs) else pd.DataFrame()
@@ -437,7 +442,7 @@ def analyse(root: str, out: str, warmup: float = 60.0, range_m: float = 200.0, h
     cp = cell_pairs(pair_table) if len(pair_table) else pd.DataFrame()
     h4 = h4_table(cp, pair_table, design) if len(cp) else pd.DataFrame()
     front = frontier_table(cell_table) if len(cell_table) else pd.DataFrame()
-    text = format_summary(runs, cell_table, cp, h4, front, design, with_ablation=bool(ablation_root))
+    text = format_summary(runs, cell_table, cp, h4, front, design, extras)
     os.makedirs(out, exist_ok=True)
     for name, table in (("pairs", pair_table), ("cells", cell_table), ("cell_pairs", cp), ("h4", h4), ("frontier", front)):
         table.to_csv(os.path.join(out, name + ".csv"), index=False)
@@ -458,22 +463,24 @@ def main(argv=None) -> int:
     ap.add_argument("--reference", default=",".join(REFERENCES), help="the reference rules of the pairs (default: etsi,etsi_abs)")
     ap.add_argument("--refresh", action="store_true", help="read every run again, whatever the cache holds")
     ap.add_argument("--ablation", default=None, metavar="ROOT_ABL", help="the results folder of the sender-side ablation of E4 (aoc-control_abl-<n>)")
+    ap.add_argument("--fixed", default=None, metavar="ROOT_FIXED", help="the results folder of the fixed-period baseline (aoc-control_fixed-<n>)")
     args = ap.parse_args(argv)
     if not os.path.isdir(args.root):
         print("ERROR: %s is not a folder" % args.root)
         return 2
-    if args.ablation and not os.path.isdir(args.ablation):
-        print("ERROR: %s is not a folder (--ablation)" % args.ablation)
-        return 2
+    for option, folder in (("--ablation", args.ablation), ("--fixed", args.fixed)):
+        if folder and not os.path.isdir(folder):
+            print("ERROR: %s is not a folder (%s)" % (folder, option))
+            return 2
     out = args.out or ("results/e4/control" if args.ablation else "results/e3")
     try:
         result = analyse(args.root, out, args.warmup, args.range, args.hold, args.jobs, tuple(args.reference.split(",")), refresh=args.refresh,
-                         ablation_root=args.ablation)
+                         ablation_root=args.ablation, fixed_root=args.fixed)
     except ValueError as exc:
         print("ERROR: %s" % exc)
         return 2
     print(result["summary"])
-    caches = "runs.csv, runs_abl.csv" if args.ablation else "runs.csv"
+    caches = ", ".join(["runs.csv"] + [EXTRA_DESIGNS[n][2] for n, r in (("ablation", args.ablation), ("fixed", args.fixed)) if r])
     print("written: %s (%s, pairs.csv, cells.csv, cell_pairs.csv, h4.csv, frontier.csv, summary.txt)" % (out, caches))
     return 0
 

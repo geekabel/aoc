@@ -65,7 +65,10 @@ private:
 
     // the AoC rule
     bool mAocRule = false;
+    bool mFixedRule = false;      // the fixed-period baseline: the mechanics of the AoC rule with a period per state, not per curve
     bool mEtsiAbsolute = false;   // the rules of ETSI with the position change taken on the absolute position
+    double mFixedPeriodMoving = 1.0;   // the period of a moving object under the fixed rule, s
+    double mFixedPeriodStopped = 4.5;  // the period of a stopped object under the fixed rule, s
     double mTargetAlpha = 0.9;
     double mTolerance = 1.5;      // eps, m
     double mDelayEstimate = 0.1;  // d, s: the delay the sender assumes between its measurement and the reception

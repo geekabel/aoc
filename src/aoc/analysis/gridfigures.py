@@ -20,9 +20,9 @@ MARKERS = {"B0": "s", "B1": "^", "B2": "D", "B3": "o", "B4": "v"}
 SHORT = {"B0": "B0 full trust", "B1": "B1 cutoff 1 s", "B2": "B2 Bayesian", "B3": "B3 AoC", "B4": "B4 Dempster rule"}
 CLASS_LABELS = {"passenger_car": "car", "heavy_truck": "truck", "pedestrian": "pedestrian", "cyclist": "cyclist"}
 PEN_FILL = {10: "white", 25: "#d9d9d9", 50: "#8c8c8c", 100: "black"}                   # the face of a marker in F8: the penetration of the cell
-RULE_COLORS = {"etsi": "#7f7f7f", "etsi_abs": "#17becf", "aoc": "#1f77b4", "aoc2": "#2ca02c", "aocdev": "#ff7f0e", "aocdcc": "#9467bd"}     # F9
+RULE_COLORS = {"etsi": "#7f7f7f", "etsi_abs": "#17becf", "aoc": "#1f77b4", "aoc2": "#2ca02c", "aocdev": "#ff7f0e", "aocdcc": "#9467bd", "fixed": "#8c564b"}     # F9
 RULE_LABELS = {"etsi": "ETSI (Artery)", "etsi_abs": "ETSI, absolute positions", "aoc": "AoC, n = 1", "aoc2": "AoC, n = 2", "aocdev": "AoC + deviation",
-               "aocdcc": "AoC, n = 2 when DCC-limited"}
+               "aocdcc": "AoC, n = 2 when DCC-limited", "fixed": "fixed period, 1 s / 4.5 s"}
 LOAD_MARKERS = {0: "o", 12: "s", 36: "^"}                                                 # the marker in F9: the load stations of the cell
 
 
