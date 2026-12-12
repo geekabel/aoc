@@ -1,33 +1,4 @@
-"""The fusion of the places and the speeds of one real object (task B7).
-
-After the association (B3), the objects of a group are one real object. Each of them has a state at the time of
-the tick (x, y, vx, vy) and a covariance (the alignment, B3). This module gives one state and one covariance per
-group. It is step 6 of the pipeline of the plan: the kinematic layer. It knows nothing about the existence and
-the class (the evidential layer, B4 to B6). The two layers stay separate, as the plan asks.
-
-Why covariance intersection
-  Two reports of one object may share a part of their error: two neighbours that saw it from the same place, or
-  two reports moved forward with the same unknown motion. The Kalman way of fusing (add the inverse covariances)
-  assumes independent errors. With shared errors it gives a covariance that is too small: the fused object looks
-  more sure than it is. Covariance intersection (Julier and Uhlmann, 1997) takes a convex combination of the
-  inverse covariances instead. Its covariance is safe whatever the correlation: it never says less than the truth.
-  The price is a covariance that is larger than needed when the errors are independent.
-
-Methods
-  ci           covariance intersection, two members at a time: the weight of each step is the one that gives
-               the smallest determinant (default) or the smallest trace of the fused covariance (Julier and Uhlmann)
-  fast_ci      covariance intersection with fixed weights: the weight of a member is the inverse of the trace of its
-               covariance, rescaled to a total of 1 (Niehsen, 2002). No search, one pass for any number of members
-  independent  the Kalman way: the inverse covariances add up. Right when the errors are independent, too sure otherwise
-  newest       the newest member alone, as task B6 does before this task. A baseline
-
-    from aoc.fusion.kinematics import fuse_states
-    states = fuse_states(aligned, groups)          # groups from associate(aligned)
-    states.state                                   # one line per group: x, y, vx, vy at the time of the tick
-    states.cov                                     # one 4 x 4 covariance per group
-
-Run this module to check a run:  python -m aoc.fusion.kinematics RUN_FOLDER      (command ``aoc-kinematics``)
-"""
+"""The fusion of the positions and the speeds of one real object by covariance intersection."""
 from __future__ import annotations
 
 import argparse
@@ -51,16 +22,11 @@ GOLDEN = (np.sqrt(5.0) - 1.0) / 2.0
 
 @dataclass(frozen=True)
 class KinematicsModel:
-    """How the states of a group are fused.
+    """How the states of a group are fused."""
 
-    method      "ci" (default), "fast_ci", "independent" or "newest"
-    criterion   what the weight of covariance intersection makes smallest: "det" (default) or "trace"
-    steps       number of steps of the search of the weight (default 40: the weight is found within 1e-8)
-    """
-
-    method: str = "ci"
-    criterion: str = "det"
-    steps: int = 40
+    method: str = "ci"                        # "ci", "fast_ci", "independent" or "newest"
+    criterion: str = "det"                    # what the CI weight makes smallest: "det" or "trace"
+    steps: int = 40                           # steps of the search of the weight (40: within 1e-8)
 
     def __post_init__(self):
         if self.method not in METHODS:
@@ -126,16 +92,8 @@ def _size(p: np.ndarray, criterion: str) -> np.ndarray:
 
 
 def ci_weight(pa, pb, criterion: str = "det", steps: int = 40, checked: bool = False) -> np.ndarray:
-    """The weight omega of covariance intersection for each pair of covariances.
-
-    It is the weight that makes the fused covariance smallest by the criterion ("det" or "trace"). It is found by
-    a golden-section search on [0, 1]: the size of the fused covariance has a single minimum in omega
-    (the logarithm of the determinant of a convex combination of matrices is concave, and the trace of its inverse
-    is convex). With 40 steps the weight is found within 1e-8.
-
-    ``checked`` says that the covariances were checked by the caller (symmetric, positive definite): the check is
-    not done again. For the determinant, the size of the fused covariance is the inverse of the determinant of the
-    fused information, so no inversion is needed in the search (task D3: the search is the cost of the grid).
+    """The weight of covariance intersection for each pair of covariances: the one that makes the fused covariance smallest by the criterion, by a golden-section
+    search on [0, 1].
     """
     if criterion not in CRITERIA:
         raise ValueError("the criterion must be one of: %s" % ", ".join(CRITERIA))
@@ -182,13 +140,8 @@ def ci_weight(pa, pb, criterion: str = "det", steps: int = 40, checked: bool = F
 
 
 def covariance_intersection(xa, pa, xb, pb, omega=None, criterion: str = "det", steps: int = 40) -> tuple[np.ndarray, np.ndarray]:
-    """Covariance intersection of two estimates (Julier and Uhlmann, 1997), row by row.
-
-        P^-1 = omega Pa^-1 + (1 - omega) Pb^-1
-        x = P (omega Pa^-1 xa + (1 - omega) Pb^-1 xb)
-
-    ``omega`` is one weight per row, or None: the weight that makes P smallest by the criterion.
-    Returns (x, P). A single estimate (one state, one covariance) can be given without the table dimension.
+    """Covariance intersection of two estimates (Julier and Uhlmann, 1997), row by row: P^-1 = w Pa^-1 + (1 - w) Pb^-1. ``omega`` is one weight per row, or None
+    for the best one. Returns (x, P).
     """
     xa, pa, xb, pb, single = _check_pair(xa, pa, xb, pb)
     if omega is None:
@@ -230,11 +183,7 @@ def _by_group(groups: np.ndarray, n: int) -> tuple[np.ndarray, np.ndarray, int]:
 
 
 def fuse_states(aligned: Aligned, groups, model: KinematicsModel | None = None) -> FusedStates:
-    """One state and one covariance per group of an aligned tick.
-
-    aligned   the tick after ``align`` (states and covariances at the time of the tick)
-    groups    the group number of each object, from ``associate``
-    """
+    """One state and one covariance per group of an aligned tick."""
     model = model or KinematicsModel()
     n = len(aligned)
     _, members, g = _by_group(groups, n)
@@ -322,17 +271,8 @@ def true_states(aligned: Aligned, members: np.ndarray, g: int, truth: pd.DataFra
 
 def check_run(run: Run, association: AssociationConfig | None = None, period: float = 0.1, hold: float | None = None,
               epsilon: float = 1.5) -> dict:
-    """Fuses the states of every group of every tick with five methods and measures them against the truth.
-
-    For each method, three measures. The position error per axis (root mean square, in m). The share of fused
-    objects within ``epsilon`` of the true place. The normalised error of the position (NEES): the squared error
-    in units of the covariance. It is 2 on average when the covariance is right, less when the covariance is
-    larger than needed, more when it is too sure. Only the groups with two members or more are measured: the
-    others are the same for every method.
-
-    For the groups of three members or more, the order dependence of covariance intersection is also measured:
-    the members are fused again in the reverse order, and the shift of the fused place is given in units of
-    the fused covariance.
+    """Fuses the states of every group of every tick with five methods and measures the position error, the share within ``epsilon`` and the NEES against the
+    truth, on the groups of two members or more.
     """
     methods = {"ci": KinematicsModel("ci", "det"), "ci_trace": KinematicsModel("ci", "trace"), "fast_ci": KinematicsModel("fast_ci"),
                "independent": KinematicsModel("independent"), "newest": KinematicsModel("newest")}

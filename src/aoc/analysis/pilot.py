@@ -1,31 +1,4 @@
-"""The pilot of the occluded-VRU scenario through the whole pipeline (task C7), and figure F6.
-
-Task C5 ran the scenario in Artery and checked that the occlusion event is in the logs. This module runs the
-pipeline of B2 to B8 on every exported run of the pilot and reads off what the plan wants from it:
-
-  - the metrics of the five ways (B0 to B4) of ``aoc.analysis.metrics`` on each run, one row per run and way;
-  - the belief of the ego in the pedestrian over time, with V2X and with its own sensors only
-    (``aoc.analysis.trace``), around the occlusion found by ``aoc.analysis.vru``;
-  - figure F6 of the plan (the "money figure"): the band between belief and plausibility over time for the
-    hidden pedestrian, with V2X and own sensors only, with the event markers (the pedestrian comes out, the
-    ego loses it, the first CPM, the ego sees it again).
-
-    aoc-pilot ROOT [--weather rain] [--out pilot.csv] [--traces traces.csv] [--figure f6.pdf] [--figure-run NAME]
-              [--no-metrics]
-
-The check of one run (PASS when all hold), on the proposed law B3:
-  - the occlusion of C5 is there (the ego loses the pedestrian for 1.5 to 6 s);
-  - during the occlusion the ego receives CPM rows about the pedestrian, and its belief with V2X stays at or
-    above 0.9 on average over the occlusion;
-  - at the end of the occlusion, its belief with V2X is at least 0.3 above the belief its own sensors alone
-    would leave it (the last own report, aged): the band is visibly tighter with V2X than without, the
-    acceptance line of F6 in the plan. (A 1.5 s occlusion of a pedestrian lowers the own belief to about 0.6,
-    a 2.7 s one to 0.2; the rule is relative so that it holds for both.)
-
-The event times (the ego loses and sees the pedestrian again, the first CPM) come from the raw logs through
-``aoc.analysis.vru``; the traces come from the replay with the sensor tables of the weather. In the clear the
-two agree; in rain the tables may take rows out, and the traces are the ones to read.
-"""
+"""The occluded-VRU runs through the whole pipeline: the metrics per way and the belief of the ego in the pedestrian over time."""
 from __future__ import annotations
 
 import argparse

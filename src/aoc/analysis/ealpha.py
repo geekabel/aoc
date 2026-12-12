@@ -1,23 +1,4 @@
-"""The expected reliability E[alpha] on the single-link runs against the formulas of the note (task C3, figure F4).
-
-On a single link (task C1) the object at the receiver has the age Delta = d0 + A: d0 the age at reception, A the
-time since the last received update. The reliability of the object is alpha(Delta), the curve of step 2 of the
-note (``aoc.theory.reliability.alpha``). Step 3 gives its average over time, E[alpha], in three forms
-(``aoc.theory.averages``): the exact law (numerical integral of alpha over the age law), the plateau surrogate
-(a plain formula, the main result of A3) and the exponential surrogate (a plain formula, the first idea of the plan).
-
-This module measures E[alpha] on each exported run, exactly in time: for every received update i with age at
-reception d0_i and a gap g_i until the next one, the time integral of alpha from d0_i to d0_i + g_i, summed and
-divided by the window. It is done for every class of the note (the age process is the same, the curve is not).
-Then it compares with the three forms, each taken at the median d0 of the run.
-
-    aoc-ealpha RESULT_FOLDER [--out f4.pdf] [--table ealpha.csv]
-
-The plan asks for a relative error below 5% between the formula and the simulation (H2). A run of 330 s
-cannot always show that: as in task C2, the noise of a run of this length under the law is drawn and a run
-passes when its gap to the exact law is within 5% or three times that noise. Over the runs the gaps must
-average out. The gap to the plateau formula is reported for the plan's criterion, with its model error.
-"""
+"""The average confidence measured on the single-link runs, against the exact law and the two formulas."""
 from __future__ import annotations
 
 import argparse

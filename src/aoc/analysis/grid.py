@@ -1,29 +1,4 @@
-"""The core grid of the plan (task D1, experiment E3): the cells, the run numbers, and the index of the exported runs.
-
-The grid (``artery-ext/grid/omnetpp.ini``, configuration ``grid``):
-
-    density   low, medium, high           250, 450, 700 vehicles per hour on each of the north, east and west approaches
-    pen       10, 25, 50, 100             the share of cars that run the CA and CP services, in percent
-    msg       etsi, 2hz, 10hz             the message configuration of the CP service
-    seed      0 to 11                     0 to 9 are the evaluation runs of the plan, 10 and 11 the calibration runs
-
-3 x 4 x 3 = 36 cells, 12 runs each: 432 runs of 330 s, 360 for the evaluation and 72 for the calibration of the motion
-value q. OMNeT++ numbers the runs with the density outermost and the repetition innermost (the order of the
-iteration lines of the configuration): run = ((d * 4 + p) * 3 + m) * 12 + seed.
-
-    aoc-grid ROOT [--out index.csv] [--missing missing.txt]
-
-reads the exported runs under ``ROOT`` (the folders ``aoc-grid-<run>`` with a ``parquet/export_summary.json``),
-writes one row per run (the cell, the seed, the rows, the receivers, the sizes, the verdict of the exporter), checks
-that the cell read from the run's variables is the one its run number says, counts the runs of each cell and lists
-the missing run numbers, ready for ``d1_grid.sh --runs``. The exit code is 0 when the 432 runs are there and
-exported, 1 otherwise.
-
-The control grid of task E2 (configuration ``control``, ``aoc-grid ROOT --design control``) is a second design of the
-same kind: density (low, high) x pen (25, 100) x rule (etsi, etsi_abs, aoc, aoc2, aocdev) x load (0, 12, 36 load stations
-around the junction) x 4 seeds, 240 runs, every seed an evaluation run; run = (((d * 2 + p) * 5 + r) * 3 + l) * 4 + seed.
-A ``Design`` holds the factors in the order of the run numbers; the functions take one (the core grid by default).
-"""
+"""The core grid and the control grid: their cells, the run numbers, and the index of the exported runs."""
 from __future__ import annotations
 
 import argparse

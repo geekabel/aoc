@@ -1,39 +1,4 @@
-"""The quality check of the core grid (task D2): every exported run of D1 read once, the facts of the run against
-its cell, the three events of each run, and a table per cell.
-
-D1 ran the 432 runs and indexed them (``aoc-grid``); D2 asks whether the runs hold what the analysis of D3 will
-rely on. For every run folder ``aoc-grid-<n>`` with an export that passed, this module reads the summary, the
-nodes, the truth, the sent and received CPMs, and the rows about the pedestrians of the local and observations
-tables, and writes down:
-
-  - the run: simulated time and steps; the pedestrians (three, ``ped_1`` to ``ped_3``); the 15 actors of the events
-    (the truck, the ego and the three helpers of each event) among the vehicles with a middleware; the cars on the
-    map after the warm-up (mean over the steps); the share
-    of the background cars that sent at least one CPM (the penetration as it came out of the draw); the median
-    CPM rate of the senders present long enough; the channel busy ratio seen by the receivers after the warm-up;
-    the CPM rows received after the warm-up;
-  - each event k: whether ``ego_k`` saw ``ped_k`` with its own sensors, then lost it (the first gap of at least
-    1.5 s), the distances when lost and seen again, the CPM rows about ``ped_k`` that ``ego_k`` received during the
-    gap (from the actors of the event, from the other cars), the age of the first one, and the cars that saw the
-    pedestrian during at least four steps out of five of the gap (the witnesses).
-
-The checks of a run (PASS when all hold): the export passed and its variables are those of its run number; the
-run covers 329.5 s or more; three pedestrians; the 15 actors have a middleware; the three egos and the nine helpers
-sent CPMs; the seven tables are there; the share of the background cars present at least 2 s that sent a CPM is
-within three binomial standard deviations plus 0.02 of the penetration (at least 0.97 at 100 %); the CPM rate of
-the senders matches the message configuration (2hz: 1.9 to 2.1 Hz and 10hz: 9.5 to 10.5 Hz for the median and
-the 10th and 90th percentiles of the senders; etsi: median between 0.8 and 10.5 Hz, the rule of ETSI goes from
-1 Hz under the DCC to 10 Hz); the mean number of cars is between half and twice the expected count of the density.
-The events are reported and counted per cell, not checked: how many events of a cell have an occlusion and a
-CPM in the gap is a result of the grid (it depends on the penetration and on the traffic), not a defect. The
-counts of CPMs in the gap, the first age and the witnesses are counted over the events with an occlusion only;
-the events table keeps, for an ego without a gap of 1.5 s, its longest gap, marked as no occlusion.
-
-    aoc-gridcheck ROOT [--out runs.csv] [--events events.csv] [--cells cells.csv] [--jobs N] [--runs 0-11,36]
-
-The exit code is 0 when every run read passes, 1 otherwise. ``--runs`` limits the check to some run numbers (a
-quick trial); the cell table then holds those runs only.
-"""
+"""Quality check of the core grid: every exported run against its cell, the three events of each run, a table per cell."""
 from __future__ import annotations
 
 import argparse
@@ -88,10 +53,7 @@ def run_number_of(folder: str) -> int | None:
 
 
 def event_timeline(k: int, truth: pd.DataFrame, local_about: pd.DataFrame, v2x_about: pd.DataFrame, nodes: set) -> dict:
-    """The event k of one run: the ego's view of the pedestrian, the gap, the CPMs received in it, the witnesses.
-
-    ``local_about``: the sensor rows about the pedestrians (columns t, node_id, obj_id); ``v2x_about``: the CPM rows
-    about the pedestrians received (columns t_rx, rx_station, tx_station, gt_match_id, age, class)."""
+    """The event k of one run: the ego's view of the pedestrian, the gap, the CPMs received in it, the witnesses."""
     a = actors_of(k)
     ego, ped = a["ego"], "ped_%d" % k
     out = dict(event=k, ego=ego, ped=ped, ego_present=bool((truth["obj_id"] == ego).any()), ego_middleware=ego in nodes,

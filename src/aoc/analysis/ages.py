@@ -1,27 +1,4 @@
-"""The age at the receiver against the law of the theory note (task C2, figure F3).
-
-On a single link (task C1) the sender sends a CPM every T seconds and each copy is lost with probability p.
-Step 3 of the note gives the law of A, the time since the last received update, seen at a random time:
-
-    P(A <= a) = 1 - p^k + (1 - p) p^k r / T        with a = k T + r, 0 <= r < T        (periodic generation)
-    E[A] = T / 2 + T p / (1 - p)
-
-The age of the object at the receiver is Delta = d0 + A, where d0 is the age at reception (the radio delay
-plus the time since the sender's last sensor step). This module measures A and d0 on the exported runs and
-compares A with the law. The measure is exact in time, not sampled: over a window of length L with receptions at
-r_1 < r_2 < ... the share of time with an age at most a is
-
-    F(a) = (1 / L) * sum over the gaps g of min(g, a)
-
-where the gaps are the times between two receptions (and from the last reception to the end of the window).
-The first reception after the warm-up opens the window, so the time before any knowledge does not count.
-
-    aoc-ages RESULT_FOLDER [--warmup 10] [--out f3_ages.pdf] [--table ages.csv]
-
-One row per run: the mean age measured and from the law, their relative gap, the largest gap between the two
-distribution functions (the Kolmogorov distance), and the age at reception. PASS when every run has a relative
-gap of the mean below ``--max-rel`` (default 5%) and a Kolmogorov distance below ``--max-ks`` (default 0.05).
-"""
+"""The age of an object at the receiver on the single-link runs, against the distribution the theory predicts."""
 from __future__ import annotations
 
 import argparse
@@ -91,12 +68,8 @@ def mean_age_from_gaps(t_rx: np.ndarray, t_end: float, t_start: float | None = N
 
 
 def law_noise(period: float, loss: float, window: float, grid: np.ndarray = GRID, draws: int = 1000, seed: int = 0) -> tuple[float, float]:
-    """How much the mean and the distribution function of a run of this length move under the law itself.
-
-    Draws ``draws`` runs from the law (gaps of k periods, k geometric with success 1 - p) over a window of the
-    same length, and returns the standard deviation of their mean age and the 99th percentile of the largest
-    distance between their distribution function and the law. This is the noise a run of this length cannot
-    avoid, so a measured gap smaller than it says nothing against the law.
+    """The noise of a run of this length under the law itself: the standard deviation of the mean age and the 99th percentile of the Kolmogorov distance, over
+    ``draws`` runs drawn from the law.
     """
     if not (period > 0 and 0.0 <= loss < 1.0 and window > period):
         return float("nan"), float("nan")
@@ -172,12 +145,8 @@ def compare_grid(root: str | os.PathLike, warmup: float = 10.0, draws: int = 100
 def check_ages(table: pd.DataFrame, max_rel: float = 0.05, max_ks: float = 0.05) -> list[str]:
     """The problems of a grid of runs; an empty list is a PASS.
 
-    A run passes when the relative gap of its mean age is within ``max_rel``, or within three times the noise of
-    a run of this length under the law (``law_noise``), and when the Kolmogorov distance is within ``max_ks``, or
-    within the 99th percentile of that noise. So a short run with few receptions is judged against what it can
-    show, and a long run against the 5% of the plan. Over four runs or more, the gaps must also average out:
-    their mean must stay within 2% or three times its own noise, which catches a small systematic error that no
-    single run can show.
+    A run passes when its mean age is within ``max_rel`` (or three times the noise of the law) and its Kolmogorov distance
+    within ``max_ks`` (or the 99th percentile of that noise). Over four runs or more, the mean gap must also stay within 2 %.
     """
     problems = []
     if not len(table):

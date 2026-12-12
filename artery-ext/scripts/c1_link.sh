@@ -1890,30 +1890,7 @@ C1_FILE_EOF
 write_exporter() {
     put_file "$EXPORTER" <<'C1_FILE_EOF' || return 1
 #!/usr/bin/env python3
-"""
-A8: export the logs of the AoC logger (CSV) to parquet, with the schema of the AoC plan.
-
-Input: the folder written by the AocLogger module of Artery for one run
-       (<result-dir>/aoc-<configname>-<runnumber>), with the files
-       truth.csv, local.csv, cpm_tx.csv, cpm_obj.csv, cpm_rx.csv, cbr.csv, nodes.csv, run.csv
-
-Output, in <input>/parquet:
-  truth.parquet         true state of every object at every step (0.1 s)
-  cpm_tx.parquet        one row per CPM sent
-  cpm_obj.parquet       one row per object of each CPM sent, with its true identity
-  cpm_rx.parquet        one row per CPM received, matched to the CPM sent
-  cpm_drop.parquet      one row per CPM dropped on purpose (AocCpService, task C1), when cpm_drop.csv exists
-  local.parquet         one row per (vehicle, sensor, object) detection
-  observations.parquet  the table of the AoC plan: one row per object that a vehicle gets,
-                        from its own sensors (one row per step) or from a CPM (one row per reception)
-  export_summary.json   counts and checks
-
-Frame: x to the east, y to the south, in meters (the frame of Artery and OMNeT++).
-Times are simulation times in seconds.
-
-Usage:  python a8_export.py RUN_DIR [--out OUT_DIR] [--weather NAME] [--pdr-window 1.0] [--receivers all|auto:N|id,id,...]
-Needs:  pandas and pyarrow.
-"""
+"""Export of the logs of the Artery logger (CSV) to parquet files with the schema of the observations table."""
 import argparse
 import json
 import math
@@ -1941,7 +1918,7 @@ SOURCES = {"Radar": "radar", "FoV": "fov", "see-through": "see_through", "CA": "
 DCC_LIMITS = [0.30, 0.40, 0.50, 0.60]
 DCC_STATES = ["relaxed", "active_1", "active_2", "active_3", "restrictive"]
 
-# columns of the observations table, in the order of the plan, then the extra columns
+# columns of the observations table, then the extra columns
 OBS_COLUMNS = [
     ("run_id", "string", "identifier of the simulation run (OMNeT++ run id)"),
     ("seed", "int32", "seed set of the run"),
@@ -2021,12 +1998,8 @@ def cpm_class(label):
 
 
 def choose_receivers(option, tx, local, nodes, seed):
-    """The receivers whose observations are written: None for all, else a set of SUMO ids.
-
-    'auto:N': the actors of the scripted events (every vehicle whose id is 'ego', 'helper_a', 'helper_b', 'helper_c' or
-    'truck', with or without a suffix '_<k>'), plus N other vehicles drawn at random (with the seed of the run) among
-    those that sent a CPM (the equipped ones); when fewer than N sent, among all vehicles with a middleware. A
-    comma-separated list names the receivers directly.
+    """The receivers whose observations are written: None for all, a comma-separated list, or 'auto:N' for the actors of the scripted events plus N equipped
+    vehicles drawn at random.
     """
     option = (option or "all").strip()
     if option == "all":
@@ -2244,7 +2217,7 @@ def main():
         pdr[rows] = np.where(n_sent > 0, n_got / np.maximum(n_sent, 1), np.nan)
     rx["pdr_window"] = np.clip(pdr, 0.0, 1.0)
 
-    # ---------------------------------------------------------------- CPMs dropped on purpose (task C1)
+    # ---------------------------------------------------------------- CPMs dropped on purpose
     if drop is not None:
         drop = drop.merge(tx[key + ["t_tx", "tx_id"]], on=key, how="left", validate="many_to_one")
         checks["cpm_drop_rows"] = int(len(drop))
@@ -2276,7 +2249,7 @@ def main():
     local["src"] = local["category"].map(SOURCES).fillna(local["category"]).astype("string")
     local = with_cbr(local, "t", "node_id")
 
-    # ---------------------------------------------------------------- the receivers of the observations table (task D1)
+    # ---------------------------------------------------------------- the receivers of the observations table
     # the local table itself keeps every vehicle; only the observations table is cut down to the receivers
     receivers = choose_receivers(args.receivers, tx, local, nodes, seed)
     if receivers is not None:
@@ -2423,26 +2396,7 @@ if __name__ == "__main__":
     sys.exit(main())
 C1_FILE_EOF
     put_file "$CHECKER" <<'C1_FILE_EOF' || return 1
-"""The single-link runs (task C1): read the grid of runs and check each run against its period and its loss.
-
-The single-link scenario (``artery-ext/link``) puts three cars on a straight road at the same speed. The
-receiver knows the object only through the CPMs of the sender. The CPMs are sent with a fixed period T and each
-copy is lost with probability p (``AocCpService``). The grid of the plan is T in {1, 0.5, 0.2, 0.1} s and
-p in {0, 0.1, 0.3, 0.5}: 16 runs. This module reads the exported runs and checks that each one is what its
-settings say, before tasks C2 and C3 compare them with the formulas of the theory note.
-
-    aoc-link ROOT                    # every run folder under ROOT with an export_summary.json
-    aoc-link ROOT --grid             # also checks that the 16 runs of the plan are all there, once each
-
-The checks of one run:
-  - the period: the median time between two CPMs of a sender is T, within 1%;
-  - the loss: the share of the copies dropped, among the copies that arrived or were dropped, is p within
-    three standard errors (plus 0.005 for the rounding);
-  - the receiver got the object: at least one received row about an object that the receiver's own sensors
-    never saw, and the share of the sender's CPMs that reached the receiver (from its first reception on) is at
-    least 0.9 (1 - p) - 0.05;
-  - the single link: in the scenario of the plan the receiver's own sensors see nothing.
-"""
+"""The single-link runs: read the grid of runs and check each one against its period and its loss."""
 from __future__ import annotations
 
 import argparse

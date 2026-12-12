@@ -1,42 +1,4 @@
-"""The analysis of the control grid (task E3): H4 per pair of rules and the points of figure F9.
-
-The control grid (``docs/control_grid.md``) runs five generation rules of the CP service (``etsi``, ``etsi_abs``,
-``aoc``, ``aoc2``, ``aocdev``) under the same conditions: a condition is a density, a penetration and a load level
-(12 conditions), each repeated with 4 seeds. The rules of one condition and seed see the same traffic, so the
-analysis pairs them by seed. For each run it takes from the raw logs (``aoc.analysis.rulecheck``):
-
-    load      the channel busy ratio seen by the receivers (the mean over the received CPMs of a receiver, then over
-              the receivers) and the CPM bytes per sender-second of the run (without the empty CPMs: the bytes of
-              the CPMs that carry something, over the time the equipped cars were present), with the CPM rate
-    service   the share of the time an object without V2X (a vehicle that sent no CPM, or a pedestrian) within
-              200 m of a receiver is known with a reliability alpha(age) at or above the target 0.9
-              (``time_above_target``, pooled over the object ticks of every receiver), and the share of the time it
-              is known at all (``known``)
-
-H4 (the plan): the target reached with at least 20 % less channel load, or more time above the target at equal load.
-On a pair (a rule against a reference rule, same condition and seed) the verdict is PASS when the rule's load is at
-most 80 % of the reference's and its time above the target is not lower (within one point), or when its time above
-the target is higher by more than one point at a load not higher (within one percent). The load side of the pair is
-the busy ratio when the condition has no load station, and the CPM bytes per sender-second when it has (the load
-stations set most of the busy ratio there; ``docs/control_grid.md``). Both verdicts are in the tables. A condition
-passes when its mean pair over the seeds passes (``verdict``); ``verdict_ci`` asks more: the whole paired interval
-over the seeds (Student's t) must pass. A rule passes H4 against a reference when every condition passes, and
-``h4.csv`` also pools the seed pairs of a rule (48 on the full grid): the count that pass and one-sided Wilcoxon
-tests of the two sides of the rule.
-
-    aoc-control ROOT [--out results/e3] [--warmup 60] [--range 200] [--hold 5] [--jobs 4] [--reference etsi,etsi_abs] [--refresh]
-                [--ablation ROOT_ABL]
-
-reads the exported runs under ``ROOT`` (``aoc-control-<n>/parquet``), keeps the per-run metrics in ``runs.csv`` (a run
-already there with the same export and the same options is not read again), and writes ``pairs.csv`` (one row per
-run, rule and reference), ``cells.csv`` (one row per condition and rule, the mean over the seeds common to the
-rules of the condition: the points of F9), ``cell_pairs.csv`` (the verdicts per condition), ``h4.csv``,
-``frontier.csv`` (the points on the Pareto frontier, over the grid, per load level and per condition) and
-``summary.txt``. With ``--ablation`` the runs of the sender-side ablation of E4 (``aoc-control_abl-<n>``, the design
-``grid.CONTROL_ABL``: the rule ``aocdcc``, n = 2 once DCC holds the generation interval at 0.25 s) join the tables as a
-sixth rule (their run numbers offset by 1000, the cache ``runs_abl.csv``); they pair with the control runs of the same
-condition and seed, since the seed sets the traffic in both configurations.
-"""
+"""Analysis of the control grid: the metrics of every run, the paired comparison of the generation rules and the verdicts."""
 from __future__ import annotations
 
 import argparse

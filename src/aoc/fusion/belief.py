@@ -1,43 +1,4 @@
-"""Mass functions on small frames, for many objects at once (first part of task B4).
-
-A mass function says how much support each set of answers gets. Here the questions are small:
-"does the object exist?" has two answers, "what is it?" has four. So a mass function is stored as a
-row of numbers, one per set of answers, and the mass functions of all objects of a tick are one table.
-
-How a set of answers is numbered
-  The answers of a frame have a position: 0, 1, 2, ... A set of answers is the whole number whose
-  bits are the positions of its members. For the existence frame ("E", "notE"):
-
-      0 = no answer (the empty set, which holds the conflict)
-      1 = {E}
-      2 = {notE}
-      3 = {E, notE} (the whole frame: "I do not know")
-
-  A table of mass functions has one row per object and one column per set, in this order.
-
-The three usual readings of a mass function
-  belief        support that is certain for a set: the masses of the sets inside it
-  plausibility  support that is possible for a set: the masses of the sets that touch it
-  pignistic     one probability per answer, to take a decision: each mass is shared equally
-                between the answers of its set
-
-The empty set is kept (the open-world reading of the Transferable Belief Model): after a combination,
-its mass is the conflict between the sources. The pignistic probability leaves it out and rescales.
-
-Weakening a mass function when its source is not fully reliable (task B5)
-  discount             classical discounting (Shafer): one reliability for the source
-  contextual_discount  contextual discounting (Mercier, Quost and Denoeux): one reliability per context,
-                       where a context is a set of answers ("how reliable is the source when the truth is in this set?")
-  disjunctive          the disjunctive rule. Both discountings are a disjunctive combination with a small mass function.
-
-Combining the mass functions of several sources about one object (task B6)
-  conjunctive          the conjunctive rule of the Transferable Belief Model: Dempster's rule without the
-                       normalisation. The conflict stays as the mass of the empty set. For sources that are distinct.
-  dempster             Dempster's rule: the conjunctive rule, then the conflict is removed and the rest rescaled.
-  cautious             the cautious rule of Denoeux (2008), for sources that may share their information.
-                       Combining a mass function with itself gives it back: shared information cannot be counted twice.
-  commonality, weights, from_weights   the functions behind the cautious rule.
-"""
+"""Mass functions on small frames, for many objects at once: combination rules, discount, belief and plausibility."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -109,7 +70,7 @@ class Frame:
 
 #: Does the object exist? "E": it exists. "notE": it does not.
 EXISTENCE = Frame("existence", ("E", "notE"))
-#: What is the object? The four classes of the plan.
+#: The four classes of an object.
 CLASS = Frame("class", ("car", "truck", "bicycle", "pedestrian"))
 
 
@@ -168,11 +129,7 @@ def plausibility(frame: Frame, masses, subset: str | Iterable[str]) -> np.ndarra
 
 
 def pignistic(frame: Frame, masses) -> np.ndarray:
-    """One probability per answer, for each row: shape (rows, answers).
-
-    Each mass is shared equally between the answers of its set. The mass of the empty set is left out
-    and the rest is rescaled to a total of 1. A row with all its mass on the empty set gives NaN.
-    """
+    """One probability per answer for each row: each mass shared equally between the answers of its set, the empty set left out. Shape (rows, answers)."""
     table = _table(frame, masses)
     share = np.zeros((frame.n_sets, len(frame.elements)))
     for number in range(1, frame.n_sets):
@@ -185,7 +142,7 @@ def pignistic(frame: Frame, masses) -> np.ndarray:
 
 
 # ----------------------------------------------------------------------------
-# Discounting (task B5)
+# Discounting
 # ----------------------------------------------------------------------------
 def _per_row(values, n: int, what: str) -> np.ndarray:
     """One number between 0 and 1 per row. A single number is used for every row."""
@@ -200,11 +157,7 @@ def _per_row(values, n: int, what: str) -> np.ndarray:
 
 
 def disjunctive(frame: Frame, first, second) -> np.ndarray:
-    """The disjunctive rule, row by row: each product m1(B) m2(C) goes to the union of B and C.
-
-    It is the rule for two sources of which at least one is reliable, without knowing which one.
-    One of the two tables can hold a single row: it is then used for every row of the other.
-    """
+    """The disjunctive rule, row by row: each product m1(B) m2(C) goes to the union of B and C. For two sources of which at least one is reliable."""
     a, b = _table(frame, first), _table(frame, second)
     if len(a) != len(b):
         if len(a) == 1:
@@ -224,12 +177,8 @@ def disjunctive(frame: Frame, first, second) -> np.ndarray:
 
 
 def discount(frame: Frame, masses, reliability) -> np.ndarray:
-    """Classical discounting (Shafer 1976), row by row.
-
-    ``reliability`` is the degree of belief that the source is reliable: 1 keeps the mass function,
-    0 gives "I do not know". Each mass keeps the share ``reliability``. The rest goes to the whole frame.
-    (The books often write the discount RATE, which is 1 - reliability.)
-    One number is used for every row. A list gives one number per row.
+    """Classical discounting (Shafer 1976), row by row: each mass keeps the share ``reliability``, the rest goes to the whole frame. One number for every row, or
+    one per row.
     """
     table = _table(frame, masses)
     r = _per_row(reliability, len(table), "the reliabilities")
@@ -239,12 +188,7 @@ def discount(frame: Frame, masses, reliability) -> np.ndarray:
 
 
 def discount_kernel(frame: Frame, contexts, reliability, n: int = 1) -> np.ndarray:
-    """The mass function that carries a contextual discounting: discounting is the disjunctive rule with it.
-
-    Take any group G of contexts. Its weight is the product of the reliabilities of the contexts of G
-    and of (1 - reliability) of the other contexts. This weight goes to the set of the answers that are
-    in no context of G. Returns ``n`` rows (the reliabilities can differ from row to row).
-    """
+    """The mass function that carries a contextual discounting (the discounting is the disjunctive rule with it), one row per set of reliabilities."""
     try:
         numbers = [frame.index(context) for context in contexts]
     except TypeError:
@@ -277,27 +221,17 @@ def discount_kernel(frame: Frame, contexts, reliability, n: int = 1) -> np.ndarr
 
 
 def contextual_discount(frame: Frame, masses, contexts, reliability) -> np.ndarray:
-    """Contextual discounting, row by row.
+    """Contextual discounting (Mercier, Quost and Denoeux, 2008), row by row: ``contexts`` is a list of sets of answers,
+    ``reliability`` one number per context, or a table with one row per mass function.
 
-    ``contexts`` is a list of sets of answers, for example ``["E", "notE"]`` or ``[("car", "truck"), "pedestrian"]``.
-    The reliability of a context is the degree of belief that the source is reliable when the true answer
-    is in this set.
-
-    ``reliability`` holds one number per context (a list is always read this way). To give other numbers
-    to each mass function, pass a table with one row per mass function and one column per context.
-
-    With the contexts {answer 1}, {answer 2}, ... it is the contextual discounting of Mercier, Quost and
-    Denoeux (Information Fusion, 2008). With a partition of the frame it is their discounting on a coarsening.
-    With the single context "whole frame" (``[frame.elements]``) it is the classical discounting.
-    For contexts that overlap, the result is the one of the corrigendum of Mercier, Pichon and Lefevre (IJAR, 2016).
-    An answer that is in no context counts as a context with reliability 0.
+    Overlapping contexts follow the corrigendum of Mercier, Pichon and Lefevre (2016).
     """
     table = _table(frame, masses)
     return disjunctive(frame, table, discount_kernel(frame, contexts, reliability, len(table)))
 
 
 # ----------------------------------------------------------------------------
-# Combination (task B6)
+# Combination
 # ----------------------------------------------------------------------------
 def _pair(frame: Frame, first, second) -> tuple[np.ndarray, np.ndarray]:
     """Two tables with the same number of rows. A table of one row is repeated to match the other."""
@@ -313,11 +247,8 @@ def _pair(frame: Frame, first, second) -> tuple[np.ndarray, np.ndarray]:
 
 
 def conjunctive(frame: Frame, first, second) -> np.ndarray:
-    """The conjunctive rule, row by row: each product m1(B) m2(C) goes to the intersection of B and C.
-
-    It is Dempster's rule without the normalisation: the products that fall on the empty set stay there,
-    as the conflict between the two sources. It is for two sources that are distinct (they do not share their
-    information). One of the two tables can hold a single row: it is then used for every row of the other.
+    """The conjunctive rule, row by row: each product m1(B) m2(C) goes to the intersection of B and C, the conflict stays on the empty set. For two distinct
+    sources.
     """
     a, b = _pair(frame, first, second)
     out = np.zeros_like(a)
@@ -364,14 +295,7 @@ def _mobius_sign(frame: Frame) -> np.ndarray:
 
 
 def weights(frame: Frame, masses) -> np.ndarray:
-    """The conjunctive weights of each row (Smets 1995, Denoeux 2008), one column per set except the whole frame.
-
-    A mass function is the conjunctive combination of one generalized simple mass function per set A, with
-    1 - w(A) on A and w(A) on the whole frame. The weights are the w(A). A weight below 1 is support for A.
-    A weight above 1 is the opposite: 1 - w(A) is then negative, and the piece is not a mass function on its
-    own (that is why it is called generalized). The last column (the whole frame) is 1 and is kept so that the
-    columns line up with the sets. The mass functions must not be dogmatic: some mass on the whole frame is needed.
-    """
+    """The conjunctive weights of each row (Smets 1995, Denoeux 2008), one column per set; the mass functions must not be dogmatic."""
     table = _table(frame, masses)
     if (table[:, frame.omega] <= 0.0).any():
         raise ValueError("the weights need mass functions with some mass on the whole frame (not dogmatic)")
@@ -407,12 +331,8 @@ def from_weights(frame: Frame, w) -> np.ndarray:
 
 
 def cautious(frame: Frame, first, second) -> np.ndarray:
-    """The cautious rule of Denoeux (2008), row by row: the weights of the two mass functions are combined by the minimum.
-
-    It is for two sources that may share their information. The combination of a mass function with itself
-    gives it back, so a piece of information that reaches the vehicle twice counts once. For two simple
-    mass functions on the same set, the result keeps the larger support. The mass functions must not be dogmatic.
-    The conflict stays as the mass of the empty set; ``normalize`` removes it.
+    """The cautious rule of Denoeux (2008), row by row: the weights combined by the minimum. For two sources that may share their information; ``normalize``
+    removes the conflict.
     """
     a, b = _pair(frame, first, second)
     return from_weights(frame, np.minimum(weights(frame, a), weights(frame, b)))

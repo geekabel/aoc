@@ -1,26 +1,4 @@
-"""Where the CPM bytes go (task P1): the bytes of a run split by the state of the objects reported, stopped or moving,
-for every run of the control grid, and the split of the saving of a rule against the rules of ETSI.
-
-    aoc-bytes-by-state ROOT [--out results/p1/bytes_by_state] [--warmup 60] [--reference etsi] [--jobs 1]
-
-A CPM carries a header (the management and station data containers, the sensor information when due) and one
-perceived object container per object. The logs give the size of each CPM and the objects inside it, not the size
-of each container, so the bytes per object are read from the CPMs themselves: a least-squares line of the CPM size
-against the number of objects over the non-empty CPMs of the run (``bytes_per_object`` is the slope,
-``header_bytes`` the intercept). Each object inclusion is then worth the slope, attributed to the state of the
-object at the time it was sent (stopped: speed under 0.5 m/s, the state of the rule), and the rest of the CPM is the
-header. Everything is per sender-second, with the presence of the senders from ``truth`` as in ``aoc-control``.
-
-Tables written to ``--out``:
-
-  runs_state.csv   one row per run: the cell, the senders' seconds present, the CPMs and the inclusions per
-                   sender-second by state, the fitted bytes per object and header bytes, the fit residual, the
-                   bytes per sender-second attributed to the header, the stopped objects and the moving objects
-  cells_state.csv  the same averaged over the seeds of each cell (condition x rule)
-  pairs_state.csv  per condition: the bytes saved by each AoC rule against the reference, split by header, stopped
-                   and moving, with the share of the saving that comes from the stopped objects
-  summary.txt      the numbers of the paper in a few lines
-"""
+"""The CPM bytes of the control runs split by what they carry: the header, the stopped objects and the moving objects."""
 from __future__ import annotations
 
 import argparse

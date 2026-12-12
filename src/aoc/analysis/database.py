@@ -1,39 +1,4 @@
-"""The results database of the core grid (task D4): the tables of D3 aggregated per cell, with confidence intervals,
-and the tests of the hypotheses H1 and H3 of the plan.
-
-Inputs (the small tables brought back from the workstation, ``results/``):
-
-  - ``d3/metrics.csv``: one row per run, way and hold (the metrics of B8), with the cell, the seed and the kind;
-  - ``d3/bins.csv``: the reliability diagram per run, way and hold;
-  - ``d3/events.csv``: the belief of the egos in their pedestrian during the occlusion, per event and way;
-  - ``d2/gridcheck_runs.csv``: the facts of each run (the penetration as drawn, the cars, the channel busy ratio of
-    the received CPMs, the CPM rate), joined to the metrics by the run number.
-
-Outputs (``results/d4/``):
-
-  - ``runs.csv``: the metrics per run, way and hold with the facts of the run (the base table);
-  - ``cells.csv``: per cell (density, penetration, message configuration), hold and way: the mean of each metric over
-    the evaluation seeds with its 95 % confidence interval (Student's t over the seeds), and the number of runs;
-  - ``factors.csv``: the same per level of one factor (density, penetration, message configuration) and way;
-  - ``h1.csv``: per cell, the relative gain of B3 on the calibration error against B0, B1, B2 and B4 (paired by
-    seed), with its confidence interval, the regime of the cell (aged: B0's error at least H1_FRESH; else fresh) and
-    the verdict of the plan (aged: at least 30 % against B0 and B1; fresh: not worse than B0 in every run);
-    ``h1_overall.csv`` the same over every evaluation run;
-  - ``h3.csv``: per cell, the stale-confidence rate of B3 against B0, B1 and B2 (paired by seed), the ratio of the
-    means, the awareness of B3 against the other, and the verdict of the plan (under B0 in every run, halved, the
-    awareness within 2 points); ``h3_overall.csv``;
-  - ``holds.csv``: per hold and way, the metrics over the runs of the hold check (the seeds 0 and 1 of every cell);
-  - ``reliability.csv``: the reliability diagram per hold and way summed over the evaluation runs (the data of
-    figure F5), and ``reliability_pen.csv`` per penetration;
-  - ``events.csv``: per cell and way, the belief in the hidden pedestrian during the occlusion (mean, lowest, at
-    the end, with V2X and with the own sensors), the CPM rows in the gap;
-  - ``summary.md``: the numbers of the papers in prose and tables.
-
-    aoc-database [--results results] [--out results/d4]
-
-The calibration runs (seeds 10 and 11) are left out of every aggregate: they served the fit of q. The exit code is
-0 when the tables are written; the verdicts are in the tables, not in the exit code.
-"""
+"""The results database of the core grid: the replay tables aggregated per cell, with confidence intervals and the hypothesis tests."""
 from __future__ import annotations
 
 import argparse
@@ -124,11 +89,9 @@ def aggregate(table: pd.DataFrame, keys: list[str], columns: list[str]) -> pd.Da
 
 
 def paired_gain(table: pd.DataFrame, keys: list[str], metric: str, way: str, against: str, relative: bool = True) -> pd.DataFrame:
-    """Per group, the gain of ``way`` on ``metric`` against another way, paired by run: 1 - way / against per run when
-    relative (the runs where the other way has a value of 0 are left out), else against - way; then the mean and the
-    confidence interval over the runs (NaN under 2 runs), the share of those runs where ``way`` is not worse, the lowest
-    gain, and the means of both ways over them. A way absent from the table gives an empty result; a run that appears
-    twice for a way is an error (``pivot`` refuses it)."""
+    """Per group, the gain of ``way`` on ``metric`` against another way, paired by run (relative: 1 - way / against; else against - way), with its mean, confidence
+    interval, share of runs not worse and lowest value.
+    """
     columns = keys + ["against", "runs", "gain", "gain_lo", "gain_hi", "gain_min", "not_worse_share", "way_mean", "against_mean"]
     if way not in set(table["way"]) or against not in set(table["way"]):
         return pd.DataFrame(columns=columns)
@@ -261,7 +224,7 @@ def summary_text(tables: dict, qfit: pd.DataFrame) -> str:
     """The numbers of the papers, in prose and tables."""
     runs, h1o, h3o, holds, rel = tables["runs"], tables["h1_overall"], tables["h3_overall"], tables["holds"], tables["reliability"]
     e5 = runs[(runs["hold"] == 5.0) & (runs["kind"] == "evaluation")]
-    lines = ["# The results database of the core grid (task D4)", ""]
+    lines = ["# The results database of the core grid", ""]
     lines.append("%d evaluation runs (%d cells x %d seeds) replayed with the hold of 5 s; %d runs with the holds of 2 and 10 s. "
                  "The calibration runs (seeds 10 and 11) served the fit of q and are left out. Every mean below weighs the runs equally "
                  "(each run one value); the reliability diagram weighs the objects." % (

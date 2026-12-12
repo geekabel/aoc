@@ -1,26 +1,4 @@
-"""Time alignment (first half of task B3).
-
-At a fusion tick, the objects that a vehicle knows were measured at different times: a radar row
-is fresh, a CPM object can be one second old. Before two objects can be compared, both must be
-brought to the same time. This module moves every object to the time of the tick.
-
-The motion model is the one of the theory note: constant velocity, plus an unknown acceleration
-of intensity q. For an object of age ``a`` (time of the tick minus its measurement time):
-
-    position at the tick   = position + a * speed
-    position variance      = position variance + a^2 * speed variance + q * a^3 / 3
-    speed variance         = speed variance + q * a
-    position-speed link    = a * speed variance + q * a^2 / 2
-
-The first line of the variance is Equation (1) of the note. So an old object is not only moved:
-its uncertainty grows, and the association and the fusion see it.
-
-    from aoc.fusion.alignment import align
-    aligned = align(tick)          # tick comes from Run.replay
-    aligned.objects                # one row per object: sensor rows first, then the known CPM objects
-    aligned.state                  # x, y, vx, vy at the time of the tick, one line per row
-    aligned.cov                    # the 4 x 4 covariance of each line, same order
-"""
+"""Time alignment: the objects a vehicle knows, moved forward to the time of the fusion tick."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -111,11 +89,7 @@ def predict(frame: pd.DataFrame, age: np.ndarray, q: np.ndarray) -> tuple[np.nda
 
 
 def _newest_per_track(local: pd.DataFrame) -> pd.DataFrame:
-    """One row per sensor and track: the newest one.
-
-    With a tick period longer than the step of the sensors, a tick holds several rows of one sensor
-    for one object. A sensor reports a real object once, so only its newest row is kept.
-    """
+    """One row per sensor and track: the newest one."""
     if len(local) < 2:
         return local
     sensor = local["sensor"].to_numpy(dtype=object)
@@ -132,16 +106,10 @@ def _newest_per_track(local: pd.DataFrame) -> pd.DataFrame:
 
 
 def align(tick, q_by_class: Mapping[str, float] | None = None, q_default: float | None = None) -> Aligned:
-    """Moves every object of a tick to the time of the tick.
+    """Moves every object of a tick (sensor rows and known CPM objects) to the time of the tick.
 
-    The objects are the sensor rows of the tick (``tick.local``) and the known CPM objects (``tick.v2x``).
-    If a sensor gives several rows for one of its tracks in the tick (tick period longer than the sensor step),
-    only the newest row is kept.
-    New columns of ``objects``:
-      source      who gave the object: the name of the sensor, or "v2x:" plus the sender
-      x_t, y_t, vx_t, vy_t   state at the time of the tick
-      sigma_t     position uncertainty at the time of the tick in m (one number: the root of the mean of the two variances)
-      q           the intensity of the unknown acceleration used for this row
+    Adds the columns ``source``, ``x_t``, ``y_t``, ``vx_t``, ``vy_t`` (state at the tick), ``sigma_t`` (position uncertainty, m)
+    and ``q`` (acceleration intensity used).
     """
     local, v2x = _newest_per_track(tick.local), tick.v2x
     if local["sensor"].isna().any() or v2x["tx_station"].isna().any():

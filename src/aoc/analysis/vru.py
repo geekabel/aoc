@@ -1,34 +1,4 @@
-"""The occluded-VRU runs (task C5, scenario E1): read the exported runs and check that the event is in the logs.
-
-The scenario (``artery-ext/vru``) is a signalized intersection with buildings. A pedestrian comes out of an
-alley and crosses the south leg at a zebra crossing. A truck stopped on the right lane before the crossing
-hides the pedestrian from the ego car, which comes from the south on the left lane. One to three helper cars
-see the pedestrian and send it in their CPMs. The plan asks for one thing of this task: a pilot of two seeds
-runs end to end and the occlusion event is visible in the logs. This module reads the exported runs and
-tells, for each one, the timeline of the event and whether it holds:
-
-    aoc-vru ROOT                     # every run folder under ROOT with an export_summary.json
-    aoc-vru ROOT --pilot             # also checks that the six runs of the pilot (1, 2, 3 helpers x 2 seeds) are there
-
-The timeline of one run, all read from the logs (no geometry of the scenario is assumed here):
-  - the pedestrian: the one object of class pedestrian in the truth;
-  - it appears: the first time any car sees it with its own sensors (before, it is in the alley);
-  - the ego loses it: the first gap of at least 1.5 s in the ego's own detections of the pedestrian (the
-    occlusion comes before the ego passes the pedestrian; when there is no such gap, the longest one is reported);
-  - which cars see the pedestrian with their own sensors during that gap, and how often (the truck does too);
-  - the CPMs: how many CPM rows about the pedestrian the ego received during the gap, from whom, and the
-    age of the first one.
-
-The checks of one run (PASS when all hold):
-  - one pedestrian, seen by the ego's own sensors at some time, then lost for at least 1.5 s and at most 6 s
-    (the occlusion), with the pedestrian within 100 m when lost and within 40 m when seen again;
-  - during the gap, at least one of the configured helpers sees the pedestrian at four steps out of five;
-  - during the gap, the ego receives at least one CPM row about the pedestrian; the class of these rows is
-    pedestrian;
-  - the senders of the CPMs about the pedestrian that the ego received over the run are configured helpers only
-    (the truck and the other cars run no CP service; the ego's own CPMs go to the other cars and do not count),
-    and a helper whose CP service is off sends no CPM at all.
-"""
+"""The occluded-VRU runs: read the exported runs and check that the occlusion event is in the logs."""
 from __future__ import annotations
 
 import argparse

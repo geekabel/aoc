@@ -1,47 +1,4 @@
-"""The sensor models and the weather tables (task C6 of the plan).
-
-What a sensor is here
-  Artery sees an object or not: a cone with a range and an opening angle, a line-of-sight check, no miss,
-  no false alarm, no weather. The plan wants more: a detection probability per weather, and a reliability of
-  each on-board sensor from a (weather, range bin) table, used by the contextual discounting (B5). Both are
-  done here, in Python, on the logs (the A8 decision for the noise: changeable without a new simulation,
-  repeatable with a seed).
-
-Two tables per sensor and per weather, by range bin
-  detection    the probability that the sensor sees an object at that distance. At the replay, each sensor
-               row of the logs is kept with this probability and dropped otherwise (a missed detection).
-               A CPM object is kept when at least one sensor of its sender kept the object at the measurement
-               time (the sender cannot send what it did not see).
-  reliability  the reliability alpha_i of a report of the sensor at that distance, between 0 and 1, which
-               the discounting multiplies into the reliability of the object (``TrustModel``). It stands for
-               what Artery does not simulate: wrong sizes, wrong classes, ghosts near the edge of the range.
-
-The values below are assumed. They are not fitted to data. The plan fits them on hold-out runs later (E3);
-``SensorTables.to_json`` and ``from_json`` carry a fitted table. A sensor that is not in the table (the four
-radars of the Artery example, the "radar" of the synthetic streams) is kept at every distance and has the
-reliability ``sensor_default`` of the trust model (1 today).
-
-The three sensors of the plan (artery-ext/config/sensors-vru.xml) and their assumed values:
-
-    sensor   range  bins (m)        detection clear   detection rain    reliability (both)
-    Camera    80 m  0-30-60-80      0.98 0.95 0.85    0.85 0.70 0.45    1 1 1
-    Radar    150 m  0-50-100-150    0.97 0.95 0.90    0.95 0.92 0.85    1 1 1
-    Lidar    100 m  0-40-70-100     0.99 0.97 0.90    0.90 0.75 0.55    1 1 1
-
-The reasons for the detection values, in one line each: a camera falls first in rain and at long range; a radar
-hardly minds the rain and keeps its range; a lidar is the best in the clear and loses the most in rain (the beam
-scatters on the drops). An object beyond the last bin takes the values of the last bin.
-
-The reliability is 1 in every bin (decision of task C7, Oct 30, 2026). Artery makes no ghost and no wrong
-class: every report is true, so any reliability below 1 is pessimistic on its logs. The first guesses
-(``GUESSED_RELIABILITY``: 0.97 to 0.90 in the clear, 0.90 to 0.70 in rain for the camera, and so on) made the
-proposed law under-confident on the pilot run of C5 (calibration error 0.040 against 0.010 for the Bayesian
-way, 0.094 in rain). The plan calibrates this table on hold-out runs; on Artery logs that calibration gives 1.
-The mechanism stays, for a sensor model with false alarms or for real data.
-
-The drops are tied to the measurement, as the noise is: the same seed gives the same drops, whatever the
-order of the rows, and a subset of a run gives the same drops as the full run.
-"""
+"""The sensor models and the weather tables: the cone of each sensor, its detection probability and its reliability by weather and range band."""
 from __future__ import annotations
 
 import argparse
@@ -62,22 +19,14 @@ DEFAULT_WEATHER = "clear"
 
 @dataclass(frozen=True)
 class SensorModel:
-    """One on-board sensor: its cone, and its two tables by weather and range bin.
+    """One on-board sensor: its cone, and its two tables by weather and range band."""
 
-    name         the name of the sensor in the logs (column ``sensor``)
-    range_m      range of the cone in m
-    fov_deg      opening angle of the cone in degrees
-    bins         upper edges of the range bins in m, the last one being the range
-    detection    weather -> probability of detection in each bin
-    reliability  weather -> reliability alpha_i in each bin
-    """
-
-    name: str
-    range_m: float
-    fov_deg: float
-    bins: tuple
-    detection: Mapping[str, tuple]
-    reliability: Mapping[str, tuple]
+    name: str                                 # the name of the sensor in the logs
+    range_m: float                            # range of the cone (m)
+    fov_deg: float                            # opening angle of the cone (degrees)
+    bins: tuple                               # upper edges of the range bands (m), the last one being the range
+    detection: Mapping[str, tuple]            # weather -> probability of detection in each band
+    reliability: Mapping[str, tuple]          # weather -> reliability in each band
 
     def __post_init__(self):
         bins = tuple(float(b) for b in self.bins)
@@ -137,7 +86,7 @@ DEFAULT_SENSORS = (
     SensorModel("Lidar", 100.0, 360.0, (40.0, 70.0, 100.0),
                 detection={"clear": (0.99, 0.97, 0.90), "rain": (0.90, 0.75, 0.55)}, reliability=ONE),
 )
-# the first guesses of the reliability (task C6), kept for the tests of the mechanism and as an example of a table
+# first guesses of the reliability, kept for the tests and as an example of a table
 GUESSED_RELIABILITY = {
     "Camera": {"clear": (0.97, 0.95, 0.90), "rain": (0.90, 0.80, 0.70)},
     "Radar": {"clear": (0.95, 0.93, 0.90), "rain": (0.93, 0.90, 0.85)},
@@ -157,11 +106,7 @@ def with_reliability(tables: "SensorTables", values: Mapping[str, Mapping[str, t
 
 @dataclass(frozen=True)
 class SensorTables:
-    """The sensor models by name, and what to do with a sensor that is not in the table.
-
-    sensors   the models, by name of the sensor
-    seed      changes every drop of the detection model; the same seed gives the same drops
-    """
+    """The sensor models by name, and the seed of the detection draws."""
 
     sensors: Mapping[str, SensorModel] = field(default_factory=lambda: {s.name: s for s in DEFAULT_SENSORS})
     seed: int = 0
@@ -275,15 +220,8 @@ def _has_row_within(rows: pd.DataFrame, sensor_rows: pd.DataFrame, tolerance: fl
 
 def apply_detection(obs: pd.DataFrame, truth: pd.DataFrame, tables: SensorTables | None = None,
                     weather: str = DEFAULT_WEATHER) -> tuple[pd.DataFrame, dict]:
-    """Returns the observations without the rows the sensors missed in this weather, and the counts.
-
-    New column ``range_m``: the true distance between the station that made the measurement and the object.
-    A sensor row is kept with the probability of detection of its sensor at that distance (one draw per
-    measurement: the same for every copy of it). A CPM row is kept when its sender kept at least one sensor row
-    about the object at the measurement time (within 1 ms: a CPM declares that time in whole milliseconds). A CPM
-    row whose sender has no sensor row about the object at that time is kept with the probability that one of the
-    sender's own sensors of the table in range sees it (a sender that has sensor rows but none of a sensor of the
-    table is never missed; a sender without any sensor row is taken to carry every sensor of the table).
+    """The observations without the rows the sensors missed in this weather, with the new column ``range_m``; a CPM row is kept when its sender kept a sensor row
+    about the object at that time.
     """
     tables = tables or DEFAULT_TABLES
     out = obs.copy()

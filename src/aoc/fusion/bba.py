@@ -1,33 +1,4 @@
-"""The evidence that each object brings (second part of task B4).
-
-Each object that a source reports is turned into two mass functions:
-
-  existence   on the frame {E, notE}. The source says "this object exists" with a score s between 0 and 1.
-              The mass function is m({E}) = s and m({E, notE}) = 1 - s.
-              It never puts mass on "does not exist": a report is support for the object, never against it.
-  class       on the frame {car, truck, bicycle, pedestrian}. The source names a class with a confidence c.
-              The mass function is m({class}) = c and m(whole frame) = 1 - c.
-              A class that the frame does not know (or no class at all) gives no information: all mass on the whole frame.
-
-This is step 3 of the pipeline of the plan. The masses are not yet lowered for the age of the object or for
-the reliability of the source: that is the discounting, the next step (task B5).
-
-Where the score s comes from
-  1. If the source gives a score (column ``exist_score`` of the observations), it is used.
-  2. Else the score comes from a table, by the origin of the measurement (column ``meas_src``).
-     Artery gives no score, so today every score comes from this table.
-  The values of the table are assumed values, like the motion values of the theory note.
-
-Not lowered with age: the class. An object seen three seconds ago may have moved, but it has not changed its
-class. So the discounting of task B5 lowers the existence evidence only (decision of 2026-10-13).
-
-    from aoc.fusion.bba import build_evidence
-    evidence = build_evidence(aligned.objects)
-    evidence.existence        # one row per object, columns: empty, {E}, {notE}, {E, notE}
-    evidence.classes          # one row per object, 16 columns (the sets of the four classes)
-
-Run this module to check a run:  python -m aoc.fusion.bba RUN_FOLDER      (command ``aoc-evidence``)
-"""
+"""The evidence of each object: a mass function on its existence and one on its class, from the score of the source."""
 from __future__ import annotations
 
 import argparse
@@ -67,18 +38,12 @@ EXISTENCE_SCORE: dict[str, float] = {"radar": 0.99, "fov": 0.99, "see_through": 
 
 @dataclass(frozen=True)
 class EvidenceModel:
-    """How a reported object becomes evidence.
+    """How a reported object becomes evidence."""
 
-    existence_score     score s by origin of the measurement (column ``meas_src``)
-    existence_default   score for an origin that is not in the table (default 0.99)
-    class_confidence    confidence c in the class named by the source (default 0.9)
-    class_of_label      class of the frame for each class name of the observations
-    """
-
-    existence_score: Mapping[str, float] = field(default_factory=lambda: dict(EXISTENCE_SCORE))
-    existence_default: float = 0.99
-    class_confidence: float = 0.9
-    class_of_label: Mapping[str, str] = field(default_factory=lambda: dict(CLASS_OF_LABEL))
+    existence_score: Mapping[str, float] = field(default_factory=lambda: dict(EXISTENCE_SCORE))  # score by origin of the measurement (column meas_src)
+    existence_default: float = 0.99           # score of an origin that is not in the table
+    class_confidence: float = 0.9             # confidence in the class named by the source
+    class_of_label: Mapping[str, str] = field(default_factory=lambda: dict(CLASS_OF_LABEL))  # class of the frame for each class name of the observations
 
     def __post_init__(self):
         scores = [*self.existence_score.values(), self.existence_default, self.class_confidence]

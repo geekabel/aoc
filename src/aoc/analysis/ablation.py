@@ -1,34 +1,4 @@
-"""The receiver-side ablations of the plan (task E4): the replay of the core grid with a changed setting, against the replay of D3.
-
-The plan asks, for the receiver side (B3, the discount by age with the cautious rule): vary the tolerance epsilon of the
-reliability curve (1 m, 1.5 m, 2 m), mis-specify the motion value q (half, double), switch the cautious rule off (B4
-against B3), and a rain subset. Each one is a *variant* of the replay of D3 (``aoc-replay-grid``): the same runs, the
-same receivers, the same noise and the same hold, with one setting changed on the receiver side:
-
-    base      the settings of D3 (a check: the replay must give the rows of ``results/d3/metrics.csv`` again)
-    eps1      the trust model takes epsilon = 1 m (the evaluation keeps its tolerance of 1.5 m: what the receiver
-              believes is judged at the tolerance of the plan)
-    eps2      epsilon = 2 m
-    qhalf     every motion value q halved (the receiver thinks the objects move more regularly than they do)
-    qdouble   every q doubled
-    rain      the sensor tables of the rain (the detections the sensors miss and the reliability of the on-board
-              sensors), for the receivers and the senders alike; the trust model follows the weather of the run
-
-The cautious rule off is B4 of the base itself, so it needs no replay. The default runs are the message configuration
-``etsi`` of every density and penetration, seeds 0 and 1 (24 runs): the message configuration is the axis these
-settings do not touch, and a replay of a dense run takes half an hour.
-
-    aoc-ablate ROOT --out results/e4/replay [--variants eps1,eps2,qhalf,qdouble,rain] [--runs 0,1,...] [--q-from results/d3/qfit.csv]
-               [--jobs N] [--warmup 60] [--receivers all]
-    aoc-ablate --aggregate --out results/e4/replay --base results/d3/metrics.csv [--hold 5]
-
-The replay writes one JSON file per run under ``out/<variant>/`` (the files of ``aoc-replay-grid``; a run whose file
-exists is not replayed again). ``--aggregate`` reads them with the base rows of D3 for the same runs and writes
-``metrics.csv`` (one row per variant, run, way and hold), ``ablations.csv`` (one row per variant and way: the mean of
-each metric in the base and in the variant, the paired difference over the runs with its interval) and
-``summary.txt``. The row ``cautious_off`` compares B4 with B3 on the base; the row ``base`` (when replayed) reports the
-largest difference with the rows of D3, which must be zero.
-"""
+"""Receiver-side ablations: the replay of the core grid with one setting changed, against the reference replay."""
 from __future__ import annotations
 
 import argparse
