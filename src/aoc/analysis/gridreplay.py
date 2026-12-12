@@ -41,6 +41,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 
 from aoc.analysis import grid
 from aoc.analysis.gridcheck import ACTOR_KINDS, EVENTS, actors_of, parse_numbers, run_number_of
@@ -64,7 +65,6 @@ def receivers_of(info: dict, option: str, folder: str | None = None) -> list[str
     (no list in its summary) gets the vehicles of its observations table."""
     listed = [str(r) for r in (info.get("receivers") or [])]
     if not listed and folder is not None:
-        import pyarrow.parquet as pq
         column = pq.read_table(os.path.join(folder, "observations.parquet"), columns=["rx_station"]).column(0)
         listed = sorted(str(v) for v in column.unique().to_pylist() if v is not None)
     actors = {actors_of(k)[kind] for k in EVENTS for kind in ACTOR_KINDS}

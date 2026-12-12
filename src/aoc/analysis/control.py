@@ -46,6 +46,7 @@ from concurrent.futures import BrokenExecutor, ProcessPoolExecutor, as_completed
 
 import numpy as np
 import pandas as pd
+from scipy import stats
 
 from aoc.analysis import grid, rulecheck
 from aoc.analysis.database import mean_ci
@@ -323,7 +324,6 @@ def _wilcoxon_greater(values) -> float:
     if v.size < 5:
         return np.nan
     try:
-        from scipy import stats
         if np.all(v == 0):
             return 1.0
         return float(stats.wilcoxon(v, alternative="greater", zero_method="zsplit").pvalue)

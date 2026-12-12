@@ -7,6 +7,7 @@ from aoc.fusion import replay as replay_module
 from aoc.fusion.noise import NoiseModel
 from aoc.fusion.replay import Run, check_run, load_run
 from aoc.io.export import OBS_COLUMNS
+from aoc.io.synthetic import leaver, make_run
 
 
 @pytest.fixture(scope="module")
@@ -304,7 +305,6 @@ def test_known_objects_with_a_hold_time():
 def test_a_cpm_received_after_the_receiver_left_is_counted_not_a_problem():
     """A vehicle that leaves is replayed up to its last true step. A CPM it received in the last fraction of a second of
     its life (after that step) is never replayed; the check counts it instead of reporting a missing row."""
-    from aoc.io.synthetic import leaver, make_run
 
     run = make_run(leaver())
     assert check_run(run)["result"] == "PASS"

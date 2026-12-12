@@ -28,6 +28,7 @@ import argparse
 import os
 import sys
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
@@ -231,9 +232,6 @@ def table_with_cdf(plain: pd.DataFrame, curves: pd.DataFrame, grid: np.ndarray =
 
 def draw(table: pd.DataFrame, path: str, grid: np.ndarray = GRID) -> None:
     """Figure F3: the measured distribution functions (dots) and the law (lines), one panel per loss p."""
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
 
     plt.rcParams.update({"font.family": "serif", "font.serif": ["STIXGeneral", "DejaVu Serif"], "mathtext.fontset": "stix",
                          "font.size": 8, "axes.labelsize": 8, "xtick.labelsize": 7.5, "ytick.labelsize": 7.5, "legend.fontsize": 7,
@@ -297,11 +295,8 @@ def main(argv=None) -> int:
             plain.to_csv(args.table, index=False)
     drawn = False
     if args.out and table["cdf"].notna().any():
-        try:
-            draw(table, args.out)
-            drawn = True
-        except ImportError:
-            print("WARNING: matplotlib is not installed, no figure written", file=sys.stderr)
+        draw(table, args.out)
+        drawn = True
     number = lambda value, digits=3: "none" if value is None or (isinstance(value, float) and np.isnan(value)) else ("%%.%df" % digits) % value
     print("C2 AGE CHECK")
     print("  runs:                %d under %s, warm-up %g s" % (len(table), os.path.abspath(args.root), args.warmup))

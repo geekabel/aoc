@@ -1,8 +1,10 @@
 """Tests of the occluded-VRU check (task C5) on hand-made runs, and of the scenario files."""
 import json
 import pathlib
+import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 
 import numpy as np
 import pandas as pd
@@ -173,8 +175,6 @@ def test_scenario_files_are_up_to_date(tmp_path):
 def cp_cars(n: int, cars: list) -> list:
     """The cars on which services-vruN.xml runs the CP service, with the name filter as Artery applies it:
     the service is installed when regex_match(SUMO id, pattern) xor (match == "inverse")."""
-    import re
-    import xml.etree.ElementTree as ET
     root = ET.parse(ROOT / "artery-ext" / "config" / ("services-vru%d.xml" % n)).getroot()
     cp = [s for s in root.findall("service") if s.get("type") == "artery.envmod.service.CpService"][0]
     names = cp.findall("filters/name")

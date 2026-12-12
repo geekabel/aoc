@@ -3,6 +3,7 @@ import json
 import pathlib
 import subprocess
 import sys
+from dataclasses import replace
 
 import numpy as np
 import pandas as pd
@@ -89,7 +90,6 @@ def test_the_own_memory_is_forgotten_after_the_hold(tmp_path):
 
 
 def replace_obs(run, obs):
-    from dataclasses import replace
     return replace(run, obs=obs)
 
 
@@ -126,9 +126,4 @@ def test_the_pilot_with_metrics_and_the_command(tmp_path):
     assert metrics["calibration_error"].between(0.0, 1.0).all()
     table = pd.read_csv(traces)
     assert set(table["view"]) == {"with V2X", "own sensors"} and set(table["run"]) == {"aoc-vru-0", "aoc-vru-1"}
-    try:
-        import matplotlib  # noqa: F401
-    except ImportError:
-        assert "matplotlib is not installed" in proc.stdout
-    else:
-        assert figure.is_file() and figure.stat().st_size > 10000 and "(aoc-vru-1)" in proc.stdout      # the run with 2 helpers is drawn
+    assert figure.is_file() and figure.stat().st_size > 10000 and "(aoc-vru-1)" in proc.stdout      # the run with 2 helpers is drawn

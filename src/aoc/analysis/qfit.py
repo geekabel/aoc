@@ -29,14 +29,18 @@ stopped truck or a car at the red light pulls q down). The printed line ``--q cl
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 
 from aoc.analysis import grid
+from aoc.analysis.gridcheck import parse_numbers
 from aoc.fusion.alignment import Q_BY_CLASS
 from aoc.fusion.discounting import alpha_of_age, position_spread
 from aoc.fusion.noise import NoiseModel
@@ -156,12 +160,10 @@ def read_run(folder: str, receivers: int = 5, rows_per_class: int = 20000, seed:
     folder = os.fspath(folder)
     if not os.path.isfile(os.path.join(folder, "export_summary.json")) and os.path.isfile(os.path.join(folder, "parquet", "export_summary.json")):
         folder = os.path.join(folder, "parquet")
-    import json
     with open(os.path.join(folder, "export_summary.json"), encoding="utf-8") as fh:
         info = json.load(fh)
     chosen = receivers_of(folder, info, receivers)
     if not chosen:                                     # a run exported with every receiver: the first vehicles of its table
-        import pyarrow.parquet as pq
         column = pq.read_table(os.path.join(folder, "observations.parquet"), columns=["rx_station"]).column(0)
         listed = sorted(str(v) for v in column.unique().to_pylist() if v is not None)
         chosen = receivers_of(folder, dict(receivers=listed), receivers)
@@ -257,12 +259,6 @@ def format_table(table: pd.DataFrame) -> str:
 
 
 def draw(curves: pd.DataFrame, path: str) -> bool:
-    try:
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-    except ImportError:
-        return False
     if curves.empty:
         return False
     classes = sorted(curves["cls"].unique())
@@ -310,7 +306,6 @@ def main(argv=None) -> int:
     seeds = {int(s) for s in args.seeds.split(",") if s.strip()}
     numbers = None
     if args.runs:
-        from aoc.analysis.gridcheck import parse_numbers
         numbers = set(parse_numbers(args.runs))
     folders = []
     for name in sorted(os.listdir(args.root)) if os.path.isdir(args.root) else []:
@@ -356,7 +351,7 @@ def main(argv=None) -> int:
         curves.to_csv(args.curves, index=False)
         print("written: %s" % args.curves)
     if args.figure:
-        print("figure: %s" % (args.figure if draw(curves, args.figure) else "not drawn (matplotlib is not installed, or no class fitted)"))
+        print("figure: %s" % (args.figure if draw(curves, args.figure) else "not drawn (no class fitted)"))
     options = q_options(table)
     print("for aoc-replay-grid: %s" % (options or "(no class fitted)"))
     return 0 if len(table) and table["fitted"].all() else 1

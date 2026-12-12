@@ -28,6 +28,7 @@ import argparse
 import json
 import math
 
+import matplotlib.pyplot as plt
 import numpy as np
 from scipy import integrate, optimize, special
 
@@ -360,9 +361,6 @@ def main():
     print(f"Results written to {args.json}")
 
     if args.plot:
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
         colors = ["#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7"]   # Okabe-Ito
         fig, ax = plt.subplots(figsize=(7.0, 4.0))
         for (name, (sx, sv, sxv, q, _, _)), c in zip(CLASSES.items(), colors):

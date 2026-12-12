@@ -19,6 +19,7 @@ Needs numpy and scipy. The run writes a4_results.json in the current folder.
 import json
 import math
 
+import numpy as np
 from scipy import optimize, special
 
 from . import averages as a3
@@ -198,7 +199,6 @@ def main():
 
     print("=" * 92)
     print("5. Fraction of time above the 0.9 target (exact law, loss 0.1)")
-    import numpy as np
     ages = a3.simulate_ages("periodic", 2.0, 0.1, seed=11)
     sim = float(np.mean(a2.alpha(D0_DELAY + ages, *par["pedestrian"], a2.EPS) >= 0.9))
     cf = time_above_target(0.9, par["pedestrian"], "periodic", 2.0, 0.1, D0_DELAY)

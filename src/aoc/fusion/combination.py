@@ -48,7 +48,7 @@ from .alignment import align
 from .association import AssociationConfig, associate
 from .bba import EvidenceModel, build_evidence
 from .belief import CLASS, EXISTENCE
-from .discounting import LAW_NAMES, Discounted, TrustModel, discount_evidence, is_received
+from .discounting import LAW_NAMES, Discounted, TrustModel, _q_options, discount_evidence, is_received
 from .noise import NoiseModel
 from .replay import Run, load_run
 
@@ -325,7 +325,6 @@ def main(argv=None) -> int:
     ap.add_argument("--no-sensor-tables", action="store_true", help="no sensor tables: every logged sensor row is kept and every sensor is fully reliable")
     args = ap.parse_args(argv)
     try:
-        from .discounting import _q_options
         trust = TrustModel(q_by_class=_q_options(args.q))
         if args.hold is not None and not args.hold > 0.0:
             raise ValueError("--hold must be a positive number of seconds")

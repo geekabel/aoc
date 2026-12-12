@@ -296,9 +296,8 @@ def test_for_the_existence_evidence_contextual_and_classical_discounting_are_the
 
 
 def test_operations_agree_with_the_library_dst_py_of_godwin():
-    pytest.importorskip("dempster_shafer", reason="the library dst-py is not installed")
-    import dempster_shafer as ds
-    from dempster_shafer.core.mass_function import MassFunction
+    ds = pytest.importorskip("dempster_shafer", reason="the library dst-py is not installed")
+    MassFunction = ds.core.mass_function.MassFunction
     rng = np.random.default_rng(10)
     for frame in (EXISTENCE, TARGET):
         sets = [frame.subset(a) for a in range(1, frame.n_sets)]
