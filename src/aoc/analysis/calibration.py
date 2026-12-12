@@ -1,21 +1,4 @@
-"""Is a confidence right? The calibration error (first piece of task B8, needed by the check of task B5).
-
-A confidence is well calibrated when, among the objects that got a confidence near 0.8, about 80% are really there.
-
-    from aoc.analysis.calibration import expected_calibration_error
-    error = expected_calibration_error(confidence, hit)       # 0 is perfect
-
-``confidence`` holds one number between 0 and 1 per object. ``hit`` says for each object if it is really there
-(True or False). The objects are put in bins of equal width by their confidence (10 by default). In each bin
-the gap between the mean confidence and the share of objects that are really there is measured. The error is
-the mean of these gaps, weighted by the number of objects of each bin.
-
-One limit of this error: it looks at groups of objects, not at each object. If every object gets the same
-confidence, say 0.99, and 99% of them are there, the error is 0, even if the confidence cannot tell which
-objects are the missing ones. The Brier score does not have this limit: it is the mean of
-(confidence - hit)^2 over the objects. It is small only when each object gets a confidence close to its truth.
-Both are given.
-"""
+"""Calibration error of a confidence: among the objects given a confidence near 0.8, about 80 % should really be there."""
 from __future__ import annotations
 
 import numpy as np

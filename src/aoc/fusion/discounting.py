@@ -1,38 +1,6 @@
-"""How much each object is trusted: the discount (task B5).
+"""The discount by age: the existence evidence of each object lowered by a reliability alpha between 0 and 1.
 
-The evidence of task B4 says "this object exists" with the score of the source. It does not look at the age of
-the object. This module lowers the existence evidence of each object by a reliability alpha between 0 and 1:
-
-    m({E}) = alpha * s        m({E, notE}) = 1 - alpha * s
-
-An object that is fully trusted (alpha = 1) keeps its evidence. An object that is not trusted at all (alpha = 0)
-says nothing: "I do not know". This is the classical discounting of Shafer. For this evidence it is also the
-contextual discounting of Mercier, Quost and Denoeux, with alpha as the reliability in the context "the object
-is not there" (see ``docs/discount.md``).
-
-This is step 4 of the pipeline of the plan. Three laws give alpha. They are the three ways to handle trust that
-the plan compares:
-
-  aoc         the proposed law (B3 of the plan). alpha is the reliability curve of the theory note, read at the
-              age of the object: the probability that the object is still within the tolerance of the place
-              where its report puts it now. For a received object it is multiplied by the confidence that the
-              sender declared. For an on-board sensor it is multiplied by the reliability of the sensor: the
-              table of the sensor by weather and range bin (task C6, ``aoc.fusion.sensors``), or a constant
-              per sensor, or 1 for a sensor that no table names.
-  full_trust  no discount (baseline B0): alpha = 1.
-  cutoff      today's practice (baseline B1): a received object older than 1 s is dropped (alpha = 0),
-              every other object is fully trusted (alpha = 1). An object of exactly 1 s is kept.
-
-The class evidence is not lowered: an old object may have moved, but it has not changed its class
-(decision of 2026-10-13).
-
-    from aoc.fusion.discounting import discount_evidence, TrustModel
-    trusted = discount_evidence(evidence, aligned.objects)                         # the proposed law
-    trusted.existence          # one row per object, columns: empty, {E}, {notE}, {E, notE}
-    trusted.reliability        # the alpha used for each object
-    baseline = discount_evidence(evidence, aligned.objects, TrustModel(law="cutoff"))
-
-Run this module to check a run:  python -m aoc.fusion.discounting RUN_FOLDER      (command ``aoc-discount``)
+Three laws give alpha: ``aoc`` (the confidence curve), ``full_trust`` (alpha = 1) and ``cutoff`` (0 beyond 1 s, 1 before).
 """
 from __future__ import annotations
 
@@ -64,38 +32,18 @@ LAW_NAMES = {"full_trust": "full trust (B0)", "cutoff": "cutoff (B1)", "aoc": "d
 
 @dataclass(frozen=True)
 class TrustModel:
-    """How the reliability alpha of an object is found.
+    """How the reliability alpha of an object is found."""
 
-    law                   "aoc", "full_trust" or "cutoff"
-    epsilon               tolerance on the place of the object in m (1.5 m: half a lane)
-    q_by_class            motion value q of the reliability curve, by class of the observations table.
-                          Default: the assumed values of the theory note, the ones that the alignment uses.
-                          It is a value of its own: it can be fitted without any change of the alignment.
-    q_default             value for a class that is not in the table
-    use_sender_confidence multiply alpha of a received object by the confidence declared by its sender
-                          (column ``sender_conf``; an empty value counts as 1)
-    sensor_reliability    reliability of each on-board sensor, by name of the sensor (column ``sensor``): a
-                          constant that wins over the tables below for that sensor
-    sensor_tables         the tables of the sensors by weather and range bin (``aoc.fusion.sensors``), read with
-                          the columns ``sensor`` and ``range_m`` (the replay writes ``range_m``). None: no table.
-                          The default tables are replaced by the tables of the run by ``for_run`` (the tables the
-                          run was loaded with, None included): the misses and the reliability go together.
-    weather               the weather of the tables; None: the weather of the run given to the evaluation,
-                          else "clear"
-    sensor_default        reliability of an on-board sensor that no constant and no table names (1: fully trusted)
-    cutoff_age            age limit of the law "cutoff" in s
-    """
-
-    law: str = "aoc"
-    epsilon: float = theory.EPS
-    q_by_class: Mapping[str, float] = field(default_factory=lambda: dict(Q_BY_CLASS))
-    q_default: float = Q_DEFAULT
-    use_sender_confidence: bool = True
-    sensor_reliability: Mapping[str, float] = field(default_factory=dict)
-    sensor_tables: SensorTables | None = DEFAULT_TABLES
-    weather: str | None = None
-    sensor_default: float = 1.0
-    cutoff_age: float = 1.0
+    law: str = "aoc"                          # "aoc", "full_trust" or "cutoff"
+    epsilon: float = theory.EPS               # tolerance on the position (m)
+    q_by_class: Mapping[str, float] = field(default_factory=lambda: dict(Q_BY_CLASS))  # motion intensity of the curve, by class
+    q_default: float = Q_DEFAULT              # q of a class that is not in the table
+    use_sender_confidence: bool = True        # multiply alpha of a received object by the declared confidence
+    sensor_reliability: Mapping[str, float] = field(default_factory=dict)  # a constant per sensor, which wins over the tables
+    sensor_tables: SensorTables | None = DEFAULT_TABLES  # the sensor tables by weather and range band; replaced by the run's own by for_run
+    weather: str | None = None                # the weather of the tables; None: the one of the run
+    sensor_default: float = 1.0               # reliability of a sensor named nowhere
+    cutoff_age: float = 1.0                   # age limit of the law "cutoff" (s)
 
     def __post_init__(self):
         if self.law not in LAWS:
@@ -161,15 +109,8 @@ def _ages(objects: pd.DataFrame) -> np.ndarray:
 
 
 def position_spread(objects: pd.DataFrame) -> np.ndarray:
-    """The variance of the place where each report puts its object now, without the unknown acceleration, in m^2.
-
-    The table needs P11, P12, P22, Pv11, Pv22 and ``age_now``. With the unknown acceleration of intensity q:
-
-        variance of the place now = this value + q * age^3 / 3
-
-    When the uncertainty is not the same in every direction, the value is the largest variance over all directions
-    (the largest eigenvalue of the covariance of the place). The reliability is then a safe lower bound
-    (task A2, bounds with the eigenvalues). When it is the same in every direction, it is the exact value.
+    """The variance (m2) of the position where each report puts its object now, without the unknown acceleration: the largest eigenvalue of the position
+    covariance, so that the reliability is a lower bound.
     """
     age = _ages(objects)
     values = _numbers(objects, ["P11", "P12", "P22", "Pv11", "Pv22"])
@@ -218,11 +159,7 @@ def is_old(objects: pd.DataFrame, limit: float) -> np.ndarray:
 
 
 def declared_reliability(objects: pd.DataFrame, model: TrustModel | None = None) -> np.ndarray:
-    """The part of the reliability that does not come from the age. 1 when nothing is declared.
-
-    For a received object: the confidence declared by its sender. For an object of an on-board sensor:
-    the reliability of the sensor.
-    """
+    """The part of the reliability that does not come from the age: the sender's confidence or the sensor's reliability; 1 when nothing is declared."""
     model = model or TrustModel()
     received = is_received(objects)
     out = np.ones(len(objects))
@@ -280,12 +217,7 @@ def discount_evidence(evidence: Evidence, objects: pd.DataFrame, model: TrustMod
 # Check of a run from the command line
 # ----------------------------------------------------------------------------
 def really_there(objects: pd.DataFrame, truth: pd.DataFrame, epsilon: float) -> np.ndarray:
-    """True for each object whose true object is, at the time of the tick, within ``epsilon`` of the place where its report puts it.
-
-    ``objects`` is ``aligned.objects``, ``truth`` is ``tick.truth``. An object whose true object is not in the truth
-    of the tick (it left the simulation, or the report has no true object) is not there.
-    This reads the ground truth: it is for the checks only.
-    """
+    """True for each object whose true object is within ``epsilon`` of where its report puts it at the tick. Reads the ground truth: for the checks only."""
     place = {name: (x, y) for name, x, y in zip(truth["obj_id"].to_numpy(dtype=object), truth["x"].to_numpy(dtype=float),
                                                 truth["y"].to_numpy(dtype=float))}
     names = objects["gt_match_id"].to_numpy(dtype=object)
@@ -303,15 +235,8 @@ _PROBLEMS = dict(invalid="%d mass functions are not valid", raised="%d beliefs w
 
 def check_run(run: Run, model: TrustModel | None = None, evidence_model: EvidenceModel | None = None,
               period: float = 0.1, hold: float | None = None, fit: bool = False) -> dict:
-    """Discounts the evidence of every object of every tick of a run with the three laws, checks the result and measures it.
-
-    The measures are the calibration error and the Brier score of the belief in "the object exists", for each of the
-    three laws. Every object counts, one at a time (before any combination). A dropped object counts with belief 0.
-
-    hold   a received object is forgotten when it is older than this value in s. None: it is kept until the end
-           of the run, so the same old report is counted again at every tick.
-    fit    also search, for each class, the motion value that fits the run best: the smallest Brier score over
-           the received objects of the class. The measures with these values are given.
+    """Discounts the evidence of every object of every tick with the three laws and measures the calibration error and the Brier score of each; ``fit`` also
+    searches the best q per class.
     """
     model = (model or TrustModel()).for_run(run)
     if model.law != "aoc":

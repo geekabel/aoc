@@ -1,33 +1,4 @@
-"""The noise model of the replay (task B2, decision of 2026-10-12 on finding 1 of A8).
-
-Why it is needed
-  In the Artery logs, the position of an object is the exact true position, taken at the last
-  simulation step. It carries no error, and it can be newer than the measurement time that the
-  source declares. A fusion cannot be evaluated on such data.
-
-What this module does, for each row of the observations table
-  1. It takes the true state of the object at the declared measurement time ``t_meas``.
-  2. It adds Gaussian noise: sigma_x on each position axis, sigma_v on each speed axis.
-  3. It fills the covariance columns with the covariance of this noise.
-
-The noise is tied to the measurement, not to the row
-  One measurement can appear in several rows: the same CPM object is received by many vehicles,
-  and a sender can repeat one measurement in two CPMs. All these rows get the same noisy values.
-  The noise of a measurement depends only on the seed and on four things: who measured, with what,
-  which object, and when. It does not depend on the order of the rows or on the other rows.
-  So a subset of a run gives the same values as the full run.
-
-Assumptions (each one can be changed later)
-  - The noise is white: two measurements of one object at two times get independent errors.
-  - The declared covariance is the true covariance of the noise (an honest source).
-  - The error is isotropic, with no correlation between axes or between position and speed.
-  - A CPM object is one measurement made by its sender, with the sigma of the sensor behind it.
-    So a CAM relayed by several senders (sensors of the Artery example) gets one independent error
-    per sender. The shared origin of these copies is not in the noise.
-
-The values are the same on every machine up to the last digit (about 1e-15): the logarithm and the
-sine of the processor can differ by one rounding step. Compare two runs with a tolerance, not with ==.
-"""
+"""The noise model of the replay: the measurement noise added to the exported sensor rows."""
 from __future__ import annotations
 
 import hashlib
@@ -48,19 +19,12 @@ DETECTION_STREAM = 7                 # the stream used by the sensor tables (aoc
 
 @dataclass(frozen=True)
 class NoiseModel:
-    """Standard deviations of the measurement error, per axis.
+    """Standard deviations of the measurement error, per axis."""
 
-    sigma_x    position error in m (default 0.3, the value of the theory note)
-    sigma_v    speed error in m/s (default 0.5, the value of the theory note)
-    seed       changes every noise value; the same seed gives the same values
-    overrides  other values for some origins of the measurement, by the column ``meas_src``,
-               for example ``{"cam_msg": (0.5, 0.2)}`` as (sigma_x, sigma_v)
-    """
-
-    sigma_x: float = 0.3
-    sigma_v: float = 0.5
-    seed: int = 0
-    overrides: Mapping[str, tuple[float, float]] = field(default_factory=dict)
+    sigma_x: float = 0.3                      # position error (m)
+    sigma_v: float = 0.5                      # speed error (m/s)
+    seed: int = 0                             # the same seed gives the same noise
+    overrides: Mapping[str, tuple[float, float]] = field(default_factory=dict)  # other (sigma_x, sigma_v) for some origins of the measurement, by meas_src
 
     def __post_init__(self):
         values = [(self.sigma_x, self.sigma_v), *self.overrides.values()]
@@ -132,13 +96,8 @@ def standard_normals(keys: np.ndarray, n: int = 4) -> np.ndarray:
 # True state at any time
 # ----------------------------------------------------------------------------
 def true_state_at(truth: pd.DataFrame, obj_id: pd.Series, t: pd.Series) -> pd.DataFrame:
-    """True x, y, vx, vy of each object at each time, by linear interpolation between the logged steps.
-
-    Returns one row per input row, with the columns gt_x, gt_y, gt_vx, gt_vy and gt_gap.
-    gt_gap is 0 when the time lies between two logged steps of the object that follow each other.
-    Else (before its first step, after its last one, or inside a hole of its log) the state of the
-    nearest logged step is used, and gt_gap is the distance to it in seconds.
-    The values are NaN for an object that is not in the truth table, and for a missing id or time.
+    """True x, y, vx, vy of each object at each time, interpolated between the logged steps; ``gt_gap`` is the distance (s) to the nearest logged step when the
+    time is outside the log.
     """
     raw_code, names = pd.factorize(truth["obj_id"], use_na_sentinel=False)
     raw_t = np.round(truth["t"].to_numpy(dtype=float) * _US).astype(np.int64)
@@ -179,19 +138,8 @@ def true_state_at(truth: pd.DataFrame, obj_id: pd.Series, t: pd.Series) -> pd.Da
 # The noise model applied to the observations table
 # ----------------------------------------------------------------------------
 def apply_noise(obs: pd.DataFrame, truth: pd.DataFrame, model: NoiseModel | None = None, missing: str = "raise") -> pd.DataFrame:
-    """Returns a copy of the observations table with noisy states at the measurement time.
-
-    Changed columns
-      x, y, vx, vy            true state at t_meas plus noise
-      P11, P12, P22           position covariance: sigma_x^2 on the diagonal, 0 outside
-      Pv11, Pv22              speed covariance: sigma_v^2
-      t_pos                   now equal to t_meas
-      gt_dist                 distance between the noisy position and the true position at t_meas
-    New columns (ground truth, for evaluation only: a fusion must not read them)
-      gt_x, gt_y, gt_vx, gt_vy   true state at t_meas
-      gt_gap                     0, or the time distance in s to the nearest logged true state
-
-    missing: what to do with rows that have no true object or no measurement time ("raise" or "drop").
+    """A copy of the observations with noisy states at the measurement time (x, y, vx, vy, the covariances, t_pos) and the true state in the columns gt_*, for the
+    evaluation only.
     """
     model = model or NoiseModel()
     if missing not in ("raise", "drop"):

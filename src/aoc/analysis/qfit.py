@@ -1,31 +1,4 @@
-"""The calibration of the motion value q on the calibration runs of the grid (task D3, decision of Oct 24, 2026).
-
-The reliability curve of the note, alpha(age) = 1 - exp(-eps^2 / (2 (spread + q age^3 / 3))), is the probability that
-the place a received report predicts for its object (the report moved forward by its age at constant speed) is
-within eps of the true place. The note assumes a motion value q per class; the plan says to fit q per class on
-calibration runs kept apart from the evaluation runs (the seeds 10 and 11 of every cell). This module does the fit
-without the pipeline, on the thing the curve speaks about:
-
-  - from the calibration runs, the received rows (the CPM reports, with the noise of the replay) about the objects
-    of each class, after the warm-up, for some receivers of each run; one row per measurement (the same report
-    received by several cars counts once);
-  - each report is used at the ages 0.1, 0.2, ... 5.0 s (the hold), as the replay would use it until a newer report
-    comes: the report moved forward by the age against the true place of its object at that time (interpolated in
-    the truth), a hit when within eps, counted while the object is there. Every age has the same weight (the
-    replay uses most reports young, under 0.5 s, and only the reports the sender stopped sending at the old ages:
-    the fit speaks about the motion of the objects, not about this usage);
-  - per class, the q that maximises the Bernoulli likelihood of the hits under alpha(age), searched on a logarithmic
-    grid then refined (the hits are summed per age and covariance first: the likelihood is a sum of binomial terms,
-    so the fit costs nothing); the assumed q of the note next to it, with the log-likelihood and the calibration error
-    of both curves against the hits, the half-lives, and the hit rate per age for the figure.
-
-    aoc-fit-q ROOT [--out qfit.csv] [--curves curves.csv] [--figure qfit.pdf] [--seeds 10,11] [--receivers 5]
-                   [--rows 20000] [--min-speed 0] [--jobs N] [--runs 10-11,22-23]
-
-``--min-speed`` keeps the reports of objects moving at least that fast (the note keeps the parked vehicles apart; a
-stopped truck or a car at the red light pulls q down). The printed line ``--q class=value ...`` is what
-``aoc-replay-grid`` takes. The exit code is 0 when every class seen was fitted (enough points and a known class).
-"""
+"""Calibration of the motion intensity q per class: the reports moved forward by their age, against the ground truth."""
 from __future__ import annotations
 
 import argparse
@@ -72,10 +45,9 @@ def truth_arrays(truth: pd.DataFrame) -> dict:
 
 
 def hits_of(rows: pd.DataFrame, arrays: dict, ages: np.ndarray = AGES, epsilon: float = EPSILON) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """For each received row and each age: the hit (the predicted place within eps of the true place at t_meas + age),
-    the spread of the predicted place without q, and whether the true object is there at that time.
-
-    Returns (hit, spread, valid), each of shape (rows, ages)."""
+    """For each received row and each age: the hit (predicted position within eps of the truth), the spread without q, and whether the true object is there. Each
+    of shape (rows, ages).
+    """
     n, m = len(rows), len(ages)
     x, y, vx, vy = (rows[c].to_numpy(dtype=float) for c in ("x", "y", "vx", "vy"))
     t_meas = rows["t_meas"].to_numpy(dtype=float)

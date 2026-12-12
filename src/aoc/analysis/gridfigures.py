@@ -1,20 +1,4 @@
-"""The figures of the core grid (task D5): F2, F5, F7 and F8, drawn from the results database (``results/``).
-
-  F2  the reliability curve alpha(age) per class: the curve of the note (the assumed q), the fitted curve and the
-      measured hit rate of the calibration runs (``results/d3/qfit_curves.csv``), with the half-life markers
-  F5  the reliability diagram of the belief that an object exists, one curve per way (``results/d4/reliability.csv``)
-  F7  the awareness ratio and the calibration error against the penetration, one line per way with its confidence band
-      over the evaluation runs of the level (``results/d4/runs.csv``)
-  F8  the stale-confidence rate against the channel busy ratio, one marker per cell and way (``results/d4/cells.csv``)
-  F9  the control frontier (task E3): the time above the target against the load, one marker per condition and rule
-      of the control grid with the Pareto frontier of each load level, and the paired effect against ETSI with the
-      region of H4 (``results/e3/cells.csv`` and ``cell_pairs.csv``, written by ``aoc-control``)
-
-    aoc-grid-figures [--results results] [--out figures] [--only f05]
-
-Each figure is one PDF (vector) and prints the numbers quoted in the text. The style is the one of F3, F4 and F6. A
-table without the rows a figure needs raises ``NoData`` (the command says so and goes on).
-"""
+"""The figures of the core grid and of the control grid, drawn from the results database."""
 from __future__ import annotations
 
 import argparse
@@ -216,10 +200,9 @@ def f08_stale(results: str, path: str) -> dict:
 
 
 def f09_frontier(results: str, path: str, tables: str | None = None) -> dict:
-    """F9: the time above the target against the load, one marker per condition and rule of the control grid (left the busy ratio, middle
-    the CPM bytes per sender-second), with the Pareto frontier of each load level dashed; right, the paired effect against ETSI (the load
-    ratio and the time difference of the same condition and seed, averaged over the seeds) with the region of H4 shaded. The colours say
-    the rule (the ETSI rules hollow), the markers the load level."""
+    """F9: the time above the target against the load, one marker per condition and rule of the control grid, with the Pareto frontier of each load level and the
+    paired effect against ETSI.
+    """
     tables = tables or os.path.join(results, "e3")                   # the tables of aoc-control (results/e4/control with the ablation)
     cells = pd.read_csv(os.path.join(tables, "cells.csv"))
     if not len(cells):

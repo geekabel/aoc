@@ -1,44 +1,4 @@
-"""Association (second half of task B3).
-
-At a tick, a vehicle knows objects from several sources: each of its sensors, and each vehicle that
-sends CPMs. Several of these objects are the same real object. This module decides which ones.
-The result is a group number for each object: the objects of one group are one real object.
-
-All objects are first moved to the time of the tick (``aoc.fusion.alignment``). Two methods are here:
-
-  greedy (default)   The adapted greedy algorithm of Wolf, Steuernagel, Thormann and Baum,
-                     "Track-to-track Association based on Stochastic Optimization", FUSION 2023, Algorithm 1.
-                     Every object starts alone. The pairs of objects are taken from the closest to the farthest.
-                     Two lone objects form a group, a lone object joins a group, and two groups are merged,
-                     as long as a group never holds two objects of one source. See ``greedy_groups``.
-  sensorwise         The sources one after the other, with the best global match for each one
-                     (the Hungarian method). See ``sensorwise_groups``.
-
-What "close" means is set by ``AssociationConfig.distance``. The paper uses the Euclidean distance.
-The default here is the "likelihood" distance: the Mahalanobis distance (the distance counted in units of the
-uncertainty of the two objects) plus a term that grows with the size of this uncertainty. With the Mahalanobis
-distance alone, a vague old object looks closer than a fresh one and is served first (decision of 2026-10-13).
-
-Two tests decide if a pair may be matched at all:
-  - the gate: the Mahalanobis distance must be below a limit;
-  - the coincidence test: the match must be more likely than finding another object at this place by
-    chance. A vague object fails this test: it could match anything, so a match with it proves nothing.
-
-Rules that hold for both methods:
-  - Two objects of one source are never in one group. A source reports a real object once.
-  - An old object that fails the coincidence test stays alone in its group. It is not thrown away:
-    the fusion gives it the reliability of its age.
-  - The identifiers given by the sources are not used to match. In particular the track number of
-    the local environment model of Artery, which is the same for all sensors of a vehicle, is not
-    used: it comes from the simulator and a real vehicle does not have it.
-
-    from aoc.fusion.alignment import align
-    from aoc.fusion.association import associate
-    aligned = align(tick)
-    groups = associate(aligned)                 # one group number per row of aligned.objects
-
-Run this module to check a run:  python -m aoc.fusion.association RUN_FOLDER      (command ``aoc-associate``)
-"""
+"""Association: which objects of a tick, from the sensors and the received CPMs, are the same real object."""
 from __future__ import annotations
 
 import argparse
@@ -72,32 +32,16 @@ DISTANCES = ("mahalanobis", "likelihood", "euclidean")
 
 @dataclass(frozen=True)
 class AssociationConfig:
-    """Settings of the association.
+    """Settings of the association."""
 
-    method             "greedy" (default): the adapted greedy algorithm of Wolf et al. (see ``greedy_groups``).
-                       "sensorwise": the sources one after the other, with the best global match for each (``sensorwise_groups``).
-    distance           what "close" means for two objects, and in which order the greedy algorithm takes the pairs:
-                       "likelihood" (default)   the Mahalanobis distance plus a term that grows with the size of the
-                                                uncertainty (the negative logarithm of the likelihood of the pair)
-                       "mahalanobis"            the distance counted in units of the joint uncertainty of the two objects
-                       "euclidean"              the plain distance in metres, as in the conference paper
-    gate_probability   a true match passes the gate with this probability (default 0.99); not used with "euclidean"
-    coincidence_test   True (default): a match must also be more likely than a chance meeting. A vague object fails it.
-                       Not used with "euclidean".
-    euclidean_limit    largest distance in metres of a match with "euclidean" (default 2.0)
-    use_velocity       False (default): compare the positions. True: compare positions and speeds.
-    density_position   chance objects per square metre, for the coincidence test (default 0.01: one object per 100 m2)
-    density_velocity   the same for the speed, per (m/s)2 (default 0.03); used only with use_velocity
-    """
-
-    method: str = "greedy"
-    distance: str = "likelihood"
-    gate_probability: float = 0.99
-    coincidence_test: bool = True
-    euclidean_limit: float = 2.0
-    use_velocity: bool = False
-    density_position: float = 0.01
-    density_velocity: float = 0.03
+    method: str = "greedy"                    # "greedy" (adapted greedy algorithm) or "sensorwise" (one source after the other)
+    distance: str = "likelihood"              # "likelihood", "mahalanobis" or "euclidean"
+    gate_probability: float = 0.99            # a true match passes the gate with this probability
+    coincidence_test: bool = True             # a match must also be more likely than a chance meeting
+    euclidean_limit: float = 2.0              # largest distance (m) of a match with "euclidean"
+    use_velocity: bool = False                # compare the speeds too, not only the positions
+    density_position: float = 0.01            # chance objects per m2, for the coincidence test
+    density_velocity: float = 0.03            # the same per (m/s)2, with use_velocity
 
     def __post_init__(self):
         if self.method not in METHODS:
@@ -135,17 +79,8 @@ def _with_floor(cov: np.ndarray) -> np.ndarray:
 
 def pair_costs(state_a: np.ndarray, cov_a: np.ndarray, state_b: np.ndarray, cov_b: np.ndarray,
                config: AssociationConfig) -> tuple[np.ndarray, np.ndarray]:
-    """Compares every object of list a with every object of list b.
-
-    Returns two tables of shape (len(a), len(b)):
-      distance   the squared Mahalanobis distance d2, with the sum of the two covariances
-      cost       d2 + ln det(2 pi S) + 2 ln(density): negative when the match is more likely than a coincidence
-    The two estimates are taken as independent. This is the usual simplification of track-to-track association.
-    A variance of S below a very small value (1 mm, 1 mm/s) is raised to it, so that two exact estimates can still be compared.
-
-    With use_velocity, the full comparison is made only for the pairs whose positions alone pass the gate.
-    The distance on position and speed is never smaller than the distance on the position alone, so no
-    allowed match is lost. The other pairs get an infinite distance and an infinite cost.
+    """Compares every object of list a with every object of list b: the squared Mahalanobis distance and the cost d2 + ln det(2 pi S) + 2 ln(density), negative
+    when the match beats a coincidence. Both of shape (len(a), len(b)).
     """
     dx = state_a[:, None, 0] - state_b[None, :, 0]
     dy = state_a[:, None, 1] - state_b[None, :, 1]
@@ -173,11 +108,7 @@ def pair_costs(state_a: np.ndarray, cov_a: np.ndarray, state_b: np.ndarray, cov_
 
 
 def can_match(cov: np.ndarray, config: AssociationConfig) -> np.ndarray:
-    """False for an object that is too vague to pass the coincidence test with any partner.
-
-    The joint covariance of a pair is never smaller than the covariance of one of its two objects.
-    So if the object alone already fails the test at distance zero, every pair with it fails.
-    """
+    """False for an object too vague to pass the coincidence test with any partner."""
     d = config.dimension
     _, log_det = np.linalg.slogdet(_with_floor(cov[:, :d, :d].copy()))
     return d * np.log(2.0 * np.pi) + log_det + 2.0 * config.log_density < 0.0
@@ -192,11 +123,7 @@ def allowed_pairs(distance: np.ndarray, cost: np.ndarray, config: AssociationCon
 
 
 def best_matches(distance: np.ndarray, cost: np.ndarray, gate: float) -> list[tuple[int, int]]:
-    """The best global choice of matches between rows (groups) and columns (objects).
-
-    A match is allowed when its distance is inside the gate and its cost is negative.
-    Each row and each column is used at most once. Leaving a column without a match costs 0.
-    """
+    """The best global choice of matches between rows and columns: a match needs a distance inside the gate and a negative cost; each row and column is used once."""
     if distance.size == 0:
         return []
     return _assign(cost, (distance <= gate) & (cost < 0.0))
@@ -231,27 +158,10 @@ def _first_seen_numbers(labels: np.ndarray) -> np.ndarray:
 
 
 def greedy_groups(aligned: Aligned, config: AssociationConfig | None = None) -> np.ndarray:
-    """The adapted greedy algorithm for track-to-track association.
+    """The adapted greedy algorithm of Wolf et al. (FUSION 2023, Algorithm 1): the pairs are taken from the closest, two groups
+    can be merged, a group never holds two objects of one source.
 
-    L. M. Wolf, S. Steuernagel, K. Thormann, M. Baum, "Track-to-track Association based on Stochastic
-    Optimization", FUSION 2023, Algorithm 1. It is the greedy algorithm of Houenou et al. (IV 2012) with
-    one more step: two groups can be merged. The code follows the paper and the authors' own program.
-
-      1. Every object starts alone.
-      2. The distance of every pair of objects is computed. A pair is removed from the list when the two
-         objects come from the same source, or when they are too far apart.
-      3. The pairs are taken in the order of their distance, the closest first:
-           - both objects are alone: they form a new group;
-           - one is alone: it joins the group of the other, unless this group already has an object of its source;
-           - both are in a group: the two groups are merged, unless they share a source (the added step).
-         After a pair is taken, the pairs that it rules out are removed from the list: the first object with any
-         other object of the source of the second one, and the second object with any other object of the source
-         of the first one.
-
-    One thing differs from the paper, as Godwin asked: the distance. The paper uses the Euclidean distance.
-    Here the distance uses the uncertainty of the two objects (``config.distance``): the Mahalanobis distance,
-    or by default the "likelihood" distance, which is the Mahalanobis distance plus a term for the size of the
-    uncertainty. "Too far apart" is then the gate on the Mahalanobis distance, plus the coincidence test if it is on.
+    The distance is the one of ``config.distance`` instead of the Euclidean one of the paper.
     """
     config = config or AssociationConfig()
     n = len(aligned)
@@ -315,13 +225,8 @@ def greedy_groups(aligned: Aligned, config: AssociationConfig | None = None) -> 
 
 
 def sensorwise_groups(aligned: Aligned, config: AssociationConfig | None = None) -> np.ndarray:
-    """The sources one after the other, with the best global match for each one.
-
-    The sensors of the vehicle come first, then the senders by name. The objects of the first source open
-    one group each. Each object of the next source is compared with every member of every group that can
-    still match; the pair with the lowest cost stands for the group. Among the allowed matches the best
-    global choice is taken (the Hungarian method). An object without a match opens a new group.
-    The gate uses the Mahalanobis distance, the cost is the "likelihood" distance. ``config.distance`` is not used.
+    """The sources one after the other: the objects of each source are matched to the open groups by the Hungarian method on the likelihood cost; an object without
+    a match opens a group.
     """
     config = config or AssociationConfig()
     n = len(aligned)
@@ -364,11 +269,7 @@ def sensorwise_groups(aligned: Aligned, config: AssociationConfig | None = None)
 
 
 def associate(aligned: Aligned, config: AssociationConfig | None = None) -> np.ndarray:
-    """Gives a group number to each object of an aligned tick. Objects with the same number are one real object.
-
-    The method is chosen by ``config.method``: the adapted greedy algorithm (default) or the sensor-wise one.
-    The groups are numbered from 0 in the order in which they first appear in the list of objects.
-    """
+    """Gives a group number to each object of an aligned tick; objects with the same number are one real object."""
     config = config or AssociationConfig()
     if config.method == "greedy":
         return greedy_groups(aligned, config)
@@ -400,15 +301,8 @@ _COUNTS = ("same_group", "same_group_true", "same_truth", "same_truth_found", "f
 
 
 def pair_counts(aligned: Aligned, groups: np.ndarray, fresh_age: float = 0.5, recent_age: float = 1.0) -> dict:
-    """Counts the pairs of objects of one tick, to compare an association with the ground truth.
-
-    A pair is two objects from two different sources.
-      same_group        pairs put in one group
-      same_group_true   of these, pairs that are one real object (the others are wrong merges)
-      same_truth        pairs that are one real object
-      same_truth_found  of these, pairs put in one group (the others are missed)
-      fresh_*           the same two counts for pairs in which both objects are younger than fresh_age
-      recent_*          the same two counts for pairs in which both objects are younger than recent_age
+    """Counts the pairs of objects of one tick against the ground truth: put together, put together and true, true, true and found, and the same for the fresh and
+    the recent pairs.
     """
     objects = aligned.objects
     n = len(objects)
@@ -438,13 +332,7 @@ def pair_counts(aligned: Aligned, groups: np.ndarray, fresh_age: float = 0.5, re
 
 def check_run(run: Run, config: AssociationConfig | None = None, period: float = 0.1, hold: float | None = None,
               fresh_age: float = 0.5, recent_age: float = 1.0) -> dict:
-    """Aligns and associates every tick of every vehicle of a run, and measures the result with the ground truth.
-
-    Three numbers decide the result:
-      precision      share of the matches that join one real object (limit 0.99)
-      recall_fresh   share found of the pairs of one real object in which both objects are younger than fresh_age (limit 0.95)
-      recall_recent  the same for recent_age (limit 0.90)
-    """
+    """Aligns and associates every tick of every vehicle of a run and measures the precision and the recall (fresh and recent) against the ground truth."""
     config = config or AssociationConfig()
     total = dict.fromkeys(_COUNTS, 0)
     ticks = n_objects = n_groups = n_alone = same_source_twice = 0

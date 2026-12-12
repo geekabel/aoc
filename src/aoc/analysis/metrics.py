@@ -1,42 +1,4 @@
-"""The metrics of a run (task B8): one row of numbers per run and per way to handle trust.
-
-This module runs the whole pipeline on a run (align, associate, evidence, discount, fuse, kinematics) for the
-five ways of the plan, and measures each of them. The rows are what tasks D3 and D4 aggregate over the runs.
-
-The ways (the baselines B0 to B4 of the plan)
-  B0  full trust: no discount, the conjunctive rule everywhere
-  B1  hard cutoff: a received object older than 1 s is dropped, full trust below (today's practice)
-  B2  Bayesian inflation: no evidential layer. The places are fused the Kalman way, and the confidence is the
-      probability that the fused place is within the tolerance of the true place, read from the fused covariance
-  B3  AoC, the proposed one: the discount by age, the cautious rule for the received objects
-  B4  ablation: the discount by age, the conjunctive rule everywhere (Dempster only)
-The places and the speeds of B0, B1, B3 and B4 come from covariance intersection (B7); those of B2 from the Kalman way.
-
-The metrics (the table of the plan, Methodology 3)
-  network     mean channel busy ratio; mean packet delivery ratio; median and 95th percentile of the age of the
-              received objects at reception. The same for every way.
-  perception  awareness ratio: among the true objects within 200 m of the vehicle, the share that it knows,
-              that is a fused object within 1.5 m of the true place with a belief of at least 0.5;
-              RMSE: the position error per axis of the fused objects that are really there
-  confidence  calibration error (10 bins) and Brier score of the belief that the object exists;
-              coverage: the share of fused objects whose bin has belief <= share really there <= plausibility;
-              sharpness: the mean width of the interval, plausibility minus belief
-  stale       stale-confidence rate: the mean belief given to the fused objects whose true object left the
-              simulation more than 1 s ago (the definition of the plan). Our 60 s runs have no such object, so the
-              ghost rate is given too: the mean belief given to the fused objects that are not really there
-  safety      time to confident: from the moment a true object enters the 200 m range of the vehicle to the
-              moment a fused object within 1.5 m of it has a belief above 0.9; the median, and the share of
-              entries that reach it
-
-"Really there" means that the true object named by the members of the fused object (all of them the same) is
-within the tolerance of the fused place. A fused object whose members name different true objects is a wrong
-association and counts as not there.
-
-    from aoc.analysis.metrics import evaluate_run
-    table = evaluate_run(run)             # one row per way, hold 5 s (decision of Oct 24, 2026)
-
-Run this module to evaluate a run:  python -m aoc.analysis.metrics RUN_FOLDER      (command ``aoc-evaluate``)
-"""
+"""The metrics of a run: the whole pipeline (align, associate, evidence, discount, fuse) run for each way to handle trust."""
 from __future__ import annotations
 
 import argparse
@@ -65,34 +27,20 @@ WAY_NAMES = {"B0": "full trust", "B1": "hard cutoff at 1 s", "B2": "Bayesian inf
 
 @dataclass(frozen=True)
 class EvaluationModel:
-    """The settings of the evaluation.
+    """The settings of the evaluation."""
 
-    hold               the receiver forgets a received object older than this value in s (decision of Oct 24, 2026: 5 s)
-    epsilon            tolerance on the place of an object in m (1.5 m: half a lane)
-    radius             range of the awareness ratio in m (200 m, as in the plan)
-    known_belief       a true object is known when a fused object within epsilon has at least this belief
-    confident_belief   the belief that the time to confident waits for
-    left_for           an object has left the scene when it is out of the simulation for more than this value in s
-    trust              the trust model of B3 and B4 (the law must be "aoc")
-    combination        the combination model of B3
-    association        the association settings
-    evidence           the evidence model
-    kinematics         the kinematic fusion of B0, B1, B3 and B4
-    period             the fusion period in s
-    """
-
-    hold: float | None = 5.0
-    epsilon: float = 1.5
-    radius: float = 200.0
-    known_belief: float = 0.5
-    confident_belief: float = 0.9
-    left_for: float = 1.0
-    trust: TrustModel = TrustModel()
-    combination: CombinationModel = CombinationModel()
-    association: AssociationConfig | None = None
-    evidence: EvidenceModel | None = None
-    kinematics: KinematicsModel = KinematicsModel()
-    period: float = 0.1
+    hold: float | None = 5.0                  # a received object older than this (s) is forgotten
+    epsilon: float = 1.5                      # tolerance on the position (m): half a lane
+    radius: float = 200.0                     # range of the awareness ratio (m)
+    known_belief: float = 0.5                 # a true object is known when a fused object within epsilon has this belief
+    confident_belief: float = 0.9             # the belief the time to confident waits for
+    left_for: float = 1.0                     # an object out of the simulation for longer than this (s) has left
+    trust: TrustModel = TrustModel()          # the trust model (its law must be "aoc")
+    combination: CombinationModel = CombinationModel()  # the combination model
+    association: AssociationConfig | None = None  # the association settings
+    evidence: EvidenceModel | None = None     # the evidence model
+    kinematics: KinematicsModel = KinematicsModel()  # the kinematic fusion
+    period: float = 0.1                       # the fusion period (s)
 
     def __post_init__(self):
         if self.hold is not None and not self.hold > 0.0:
@@ -248,11 +196,7 @@ def _distance_confidence(cov: np.ndarray, epsilon: float) -> np.ndarray:
 
 
 def evaluate_run(run: Run, model: EvaluationModel | None = None, egos=None, t_start: float | None = None) -> pd.DataFrame:
-    """One row per way (B0 to B4) with the metrics of the plan, for one run.
-
-    egos     the receivers to evaluate (default: every vehicle with a row); t_start: count from this time on (default:
-             the whole run; the replay then starts one hold earlier, so the memory is the same as in a full replay).
-    """
+    """One row per way with the metrics of the plan, for one run. ``egos``: the receivers to evaluate (default: all); ``t_start``: count from this time on."""
     model = model or EvaluationModel()
     state = evaluate_into(run, model, EvaluationState(), egos=egos, t_start=t_start)
     return state.rows(run.info.get("run_id", ""), model)

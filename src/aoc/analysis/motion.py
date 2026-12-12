@@ -1,13 +1,4 @@
-"""How do the objects of a run really move? (support for the choice of the motion value of the reliability curve)
-
-The reliability curve of the theory note assumes that the error of a constant-velocity prediction is Gaussian,
-with a variance that grows as q * age^3 / 3. This module measures the real error on the ground truth of a run:
-the true state of an object is taken at one time, moved forward at constant velocity, and compared with the
-true state at the later time. No sensor and no noise is involved.
-
-    from aoc.analysis.motion import true_motion
-    table = true_motion(run.truth)          # one line per horizon
-"""
+"""How the objects of a run really move: the acceleration of the ground truth, to choose the motion intensity q."""
 from __future__ import annotations
 
 import numpy as np
@@ -15,19 +6,8 @@ import pandas as pd
 
 
 def true_motion(truth: pd.DataFrame, horizons=(0.5, 1.0, 2.0), epsilon: float = 1.5, classes=None) -> pd.DataFrame:
-    """The error of a perfect constant-velocity prediction, for several horizons.
-
-    ``truth`` is the truth table of a run (columns t, obj_id, x, y, vx, vy, class). One line per horizon:
-
-      horizon        how far ahead the prediction goes, in s
-      n              number of predictions
-      q_effective    the motion value that gives the measured spread at this horizon: 3 * spread^2 / horizon^3
-      spread         size of the error per axis, in m: the root of the mean squared error, the two axes together
-      median_error   median distance between the predicted and the true place, in m
-      within         share of the predictions that are within ``epsilon`` of the true place
-      within_if_gaussian   the share that a Gaussian error with the same spread would give (what the curve assumes)
-
-    When ``within`` is well above ``within_if_gaussian``, most objects move straight and a few move a lot.
+    """The error of a perfect constant-velocity prediction of the truth table, one row per horizon: the spread, the equivalent q, the median error and the share
+    within ``epsilon`` (measured, and if the error were Gaussian).
     """
     if not np.isfinite(truth[["t", "x", "y", "vx", "vy"]].to_numpy(dtype=float, na_value=np.nan)).all():
         raise ValueError("the truth table has an empty time, place or speed")

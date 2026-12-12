@@ -1,35 +1,4 @@
-"""The replay of the five ways on every run of the core grid (task D3, experiment E3).
-
-Every exported run of D1 is replayed offline with the pipeline of B2 to B7 for the five ways of the plan (B0 full
-trust, B1 cutoff at 1 s, B2 Bayesian inflation, B3 the discount by age with the cautious rule, B4 the discount with
-Dempster only), and the metrics of B8 are written down per run and per way: calibration error and Brier score of the
-belief, coverage, sharpness, awareness ratio, RMSE, stale-confidence rate, ghost rate, time to confident, with the
-network side (channel busy ratio, delivery ratio, age at reception). The reliability diagram of every way (the data of
-figure F5) and the belief of each ego in its pedestrian during the occlusion (the events of the grid, the data behind
-F6 at scale; traced with the first hold of ``--holds``) come with them.
-
-What the replay does with the grid:
-
-  - the warm-up is left out: nothing is counted before 60 s (the memory of a receiver at 60 s is the one of a full
-    replay: the replay loads every earlier report and the hold drops the old ones; the objects already in range at
-    60 s are not counted as entries);
-  - the receiver forgets a received object older than the hold, 5 s by default, the same for every way; 2 s and 10 s
-    are run as a check on a part of the grid (``--holds 2,10 --runs ...``);
-  - the motion value q of the reliability curve comes from the calibration runs (``aoc-fit-q``, option ``--q``); the
-    evaluation runs are the seeds 0 to 9, the calibration runs the seeds 10 and 11, told apart by the column ``kind``;
-  - a run is loaded one receiver at a time (the received rows of a dense run are tens of millions), the receivers
-    being those of its observations table: the actors of the events and the 8 cars drawn by the exporter; the
-    measures of the receivers add up into one row per way and hold;
-  - the result of a run is one JSON file in the output folder; a run whose file exists is not replayed again, so the
-    replay can run in several sittings and the failures can be rerun alone.
-
-    aoc-replay-grid ROOT --out DIR [--holds 5] [--q class=value ... | --q-from qfit.csv] [--runs 0-11,36]
-                    [--receivers all|egos|N] [--jobs N] [--warmup 60] [--no-events] [--aggregate]
-
-``--aggregate`` reads the JSON files of DIR and writes ``metrics.csv`` (one row per run, way and hold, with the cell),
-``bins.csv`` (the reliability diagrams) and ``events.csv`` (one row per event and way), and prints a table per
-message configuration and penetration for the hold of 5 s. The exit code is 0 when every run asked for has its file.
-"""
+"""Replay of the five ways on every run of the core grid, one receiver at a time, from the warm-up on."""
 from __future__ import annotations
 
 import argparse

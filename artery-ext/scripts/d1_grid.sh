@@ -2379,30 +2379,7 @@ D1_FILE_EOF
 write_exporter() {
     put_file "$EXPORTER" <<'D1_FILE_EOF' || return 1
 #!/usr/bin/env python3
-"""
-A8: export the logs of the AoC logger (CSV) to parquet, with the schema of the AoC plan.
-
-Input: the folder written by the AocLogger module of Artery for one run
-       (<result-dir>/aoc-<configname>-<runnumber>), with the files
-       truth.csv, local.csv, cpm_tx.csv, cpm_obj.csv, cpm_rx.csv, cbr.csv, nodes.csv, run.csv
-
-Output, in <input>/parquet:
-  truth.parquet         true state of every object at every step (0.1 s)
-  cpm_tx.parquet        one row per CPM sent
-  cpm_obj.parquet       one row per object of each CPM sent, with its true identity
-  cpm_rx.parquet        one row per CPM received, matched to the CPM sent
-  cpm_drop.parquet      one row per CPM dropped on purpose (AocCpService, task C1), when cpm_drop.csv exists
-  local.parquet         one row per (vehicle, sensor, object) detection
-  observations.parquet  the table of the AoC plan: one row per object that a vehicle gets,
-                        from its own sensors (one row per step) or from a CPM (one row per reception)
-  export_summary.json   counts and checks
-
-Frame: x to the east, y to the south, in meters (the frame of Artery and OMNeT++).
-Times are simulation times in seconds.
-
-Usage:  python a8_export.py RUN_DIR [--out OUT_DIR] [--weather NAME] [--pdr-window 1.0] [--receivers all|auto:N|id,id,...]
-Needs:  pandas and pyarrow.
-"""
+"""Export of the logs of the Artery logger (CSV) to parquet files with the schema of the observations table."""
 import argparse
 import json
 import math
@@ -2430,7 +2407,7 @@ SOURCES = {"Radar": "radar", "FoV": "fov", "see-through": "see_through", "CA": "
 DCC_LIMITS = [0.30, 0.40, 0.50, 0.60]
 DCC_STATES = ["relaxed", "active_1", "active_2", "active_3", "restrictive"]
 
-# columns of the observations table, in the order of the plan, then the extra columns
+# columns of the observations table, then the extra columns
 OBS_COLUMNS = [
     ("run_id", "string", "identifier of the simulation run (OMNeT++ run id)"),
     ("seed", "int32", "seed set of the run"),
@@ -2510,12 +2487,8 @@ def cpm_class(label):
 
 
 def choose_receivers(option, tx, local, nodes, seed):
-    """The receivers whose observations are written: None for all, else a set of SUMO ids.
-
-    'auto:N': the actors of the scripted events (every vehicle whose id is 'ego', 'helper_a', 'helper_b', 'helper_c' or
-    'truck', with or without a suffix '_<k>'), plus N other vehicles drawn at random (with the seed of the run) among
-    those that sent a CPM (the equipped ones); when fewer than N sent, among all vehicles with a middleware. A
-    comma-separated list names the receivers directly.
+    """The receivers whose observations are written: None for all, a comma-separated list, or 'auto:N' for the actors of the scripted events plus N equipped
+    vehicles drawn at random.
     """
     option = (option or "all").strip()
     if option == "all":
@@ -2733,7 +2706,7 @@ def main():
         pdr[rows] = np.where(n_sent > 0, n_got / np.maximum(n_sent, 1), np.nan)
     rx["pdr_window"] = np.clip(pdr, 0.0, 1.0)
 
-    # ---------------------------------------------------------------- CPMs dropped on purpose (task C1)
+    # ---------------------------------------------------------------- CPMs dropped on purpose
     if drop is not None:
         drop = drop.merge(tx[key + ["t_tx", "tx_id"]], on=key, how="left", validate="many_to_one")
         checks["cpm_drop_rows"] = int(len(drop))
@@ -2765,7 +2738,7 @@ def main():
     local["src"] = local["category"].map(SOURCES).fillna(local["category"]).astype("string")
     local = with_cbr(local, "t", "node_id")
 
-    # ---------------------------------------------------------------- the receivers of the observations table (task D1)
+    # ---------------------------------------------------------------- the receivers of the observations table
     # the local table itself keeps every vehicle; only the observations table is cut down to the receivers
     receivers = choose_receivers(args.receivers, tx, local, nodes, seed)
     if receivers is not None:
@@ -2912,38 +2885,7 @@ if __name__ == "__main__":
     sys.exit(main())
 D1_FILE_EOF
     put_file "$RULECHECK" <<'D1_FILE_EOF' || return 1
-"""The check of the AoC generation rule in an exported run (task E1): what the senders did against what the rule
-says, and what the receivers got out of it. Standalone: numpy, pandas and pyarrow only, so that the workstation
-scripts can embed it.
-
-    aoc-rulecheck RUN_DIR [--against OTHER_RUN_DIR] [--target 0.9] [--delay 0.1] [--repeats 1] [--q class=value,...]
-                  [--warmup 10] [--range 200] [--hold 5] [--out DIR]
-
-Three tables, from the raw logs of the run (``parquet/cpm_tx``, ``cpm_obj``, ``cpm_rx``, ``truth``):
-
-  senders      per sender: CPMs per second, bytes per second, bytes and objects per CPM, the share of CPMs with an
-               object container; the rates over the run, and over the time the sender was present (``present_s``,
-               from ``truth``) when the run holds it
-  inclusions   per class and motion state (moving, stopped): the period the rule gives, the intervals between two
-               inclusions of the same object by the same sender (median, p10, p90), the share of intervals at the
-               period (within one generation step), shorter (the object changed state, or was sent for a
-               deviation) and longer (the object was out of view)
-  receivers    per receiver: the share of the time an object within range is known with a reliability at or above
-               the target (``time_above_target``: the reliability alpha(age) of the latest report received, with
-               the curve of the rule, 0 when no report was received in the hold), the share of the time it is
-               known at all (``known``), the mean channel busy ratio seen by the receiver (the mean over its
-               received CPMs, then the mean over the receivers). The objects counted (``--objects``) are by default
-               the ones without V2X, ``unequipped``: the objects that sent no CPM in the run (every vehicle of Artery
-               is a node with a station id, with or without services, so ``nodes`` cannot tell them apart; in the
-               control grid a car runs CA and CP together or nothing, so the CPM senders are the equipped cars; the
-               pedestrians never send). ``no_station`` counts the objects that are not in ``nodes`` at all (the
-               pedestrians), ``all`` counts every object but the receiver (the stations are then known through their
-               CAMs, which these logs do not hold)
-
-With ``--against`` the same tables of a second run (the rules of ETSI, say) are printed next to the first and the
-summary gives the ratios: the channel load and the time above target of the first run against the second (H4).
-The rule's parameters are those of ``AocCpService.ned`` by default (the fitted q of D3); give the ones of the run.
-"""
+"""Check of the AoC generation rule in an exported run: what the senders did, what the receivers got. Uses numpy, pandas and pyarrow only."""
 from __future__ import annotations
 
 import argparse
@@ -3330,32 +3272,7 @@ if __name__ == "__main__":
     sys.exit(main())
 D1_FILE_EOF
     put_file "$CHECKER" <<'D1_FILE_EOF' || return 1
-"""The core grid of the plan (task D1, experiment E3): the cells, the run numbers, and the index of the exported runs.
-
-The grid (``artery-ext/grid/omnetpp.ini``, configuration ``grid``):
-
-    density   low, medium, high           250, 450, 700 vehicles per hour on each of the north, east and west approaches
-    pen       10, 25, 50, 100             the share of cars that run the CA and CP services, in percent
-    msg       etsi, 2hz, 10hz             the message configuration of the CP service
-    seed      0 to 11                     0 to 9 are the evaluation runs of the plan, 10 and 11 the calibration runs
-
-3 x 4 x 3 = 36 cells, 12 runs each: 432 runs of 330 s, 360 for the evaluation and 72 for the calibration of the motion
-value q. OMNeT++ numbers the runs with the density outermost and the repetition innermost (the order of the
-iteration lines of the configuration): run = ((d * 4 + p) * 3 + m) * 12 + seed.
-
-    aoc-grid ROOT [--out index.csv] [--missing missing.txt]
-
-reads the exported runs under ``ROOT`` (the folders ``aoc-grid-<run>`` with a ``parquet/export_summary.json``),
-writes one row per run (the cell, the seed, the rows, the receivers, the sizes, the verdict of the exporter), checks
-that the cell read from the run's variables is the one its run number says, counts the runs of each cell and lists
-the missing run numbers, ready for ``d1_grid.sh --runs``. The exit code is 0 when the 432 runs are there and
-exported, 1 otherwise.
-
-The control grid of task E2 (configuration ``control``, ``aoc-grid ROOT --design control``) is a second design of the
-same kind: density (low, high) x pen (25, 100) x rule (etsi, etsi_abs, aoc, aoc2, aocdev) x load (0, 12, 36 load stations
-around the junction) x 4 seeds, 240 runs, every seed an evaluation run; run = (((d * 2 + p) * 5 + r) * 3 + l) * 4 + seed.
-A ``Design`` holds the factors in the order of the run numbers; the functions take one (the core grid by default).
-"""
+"""The core grid and the control grid: their cells, the run numbers, and the index of the exported runs."""
 from __future__ import annotations
 
 import argparse

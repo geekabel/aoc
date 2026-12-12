@@ -1,28 +1,5 @@
 #!/usr/bin/env python3
-"""
-A3 of the AoC plan: expected reliability E[alpha] under Poisson and periodic
-updates with i.i.d. loss, with the plateau surrogate chosen after A2.
-
-What the script does
-  1. Age laws at the receiver: Poisson and periodic generation, loss p, delay d0.
-     Check of the two CDFs against a simulated update process.
-  2. Closed forms of E[alpha] with the plateau surrogate (and with the
-     exponential surrogate of the Plan, for comparison).
-     Check of the algebra against the simulated process.
-  3. Model error: the formulas against the exact value (numerical integral),
-     on the E2 grid: rate in {1, 2, 5, 10} Hz, loss in {0, 0.1, 0.3, 0.5}.
-
-Run:  python -m aoc.theory.averages        (about 1 minute)
-Needs numpy and scipy. The run writes a3_results.json in the current folder.
-
-Notation
-  lam   generation rate of updates about one object [Hz]; T = 1/lam (periodic)
-  p     loss probability of one update, independent between updates
-  mu    rate of received updates, mu = (1 - p) lam
-  d0    age of the object at reception [s]
-  A     time since the last received update [s]; the age is Delta = d0 + A
-  D0, tau2  plateau length and decay time of the surrogate (from A2) [s]
-"""
+"""The average confidence under periodic and random updates with loss, exact and with the plateau formula."""
 import json
 import math
 

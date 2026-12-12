@@ -1,35 +1,4 @@
-"""The check of the AoC generation rule in an exported run (task E1): what the senders did against what the rule
-says, and what the receivers got out of it. Standalone: numpy, pandas and pyarrow only, so that the workstation
-scripts can embed it.
-
-    aoc-rulecheck RUN_DIR [--against OTHER_RUN_DIR] [--target 0.9] [--delay 0.1] [--repeats 1] [--q class=value,...]
-                  [--warmup 10] [--range 200] [--hold 5] [--out DIR]
-
-Three tables, from the raw logs of the run (``parquet/cpm_tx``, ``cpm_obj``, ``cpm_rx``, ``truth``):
-
-  senders      per sender: CPMs per second, bytes per second, bytes and objects per CPM, the share of CPMs with an
-               object container; the rates over the run, and over the time the sender was present (``present_s``,
-               from ``truth``) when the run holds it
-  inclusions   per class and motion state (moving, stopped): the period the rule gives, the intervals between two
-               inclusions of the same object by the same sender (median, p10, p90), the share of intervals at the
-               period (within one generation step), shorter (the object changed state, or was sent for a
-               deviation) and longer (the object was out of view)
-  receivers    per receiver: the share of the time an object within range is known with a reliability at or above
-               the target (``time_above_target``: the reliability alpha(age) of the latest report received, with
-               the curve of the rule, 0 when no report was received in the hold), the share of the time it is
-               known at all (``known``), the mean channel busy ratio seen by the receiver (the mean over its
-               received CPMs, then the mean over the receivers). The objects counted (``--objects``) are by default
-               the ones without V2X, ``unequipped``: the objects that sent no CPM in the run (every vehicle of Artery
-               is a node with a station id, with or without services, so ``nodes`` cannot tell them apart; in the
-               control grid a car runs CA and CP together or nothing, so the CPM senders are the equipped cars; the
-               pedestrians never send). ``no_station`` counts the objects that are not in ``nodes`` at all (the
-               pedestrians), ``all`` counts every object but the receiver (the stations are then known through their
-               CAMs, which these logs do not hold)
-
-With ``--against`` the same tables of a second run (the rules of ETSI, say) are printed next to the first and the
-summary gives the ratios: the channel load and the time above target of the first run against the second (H4).
-The rule's parameters are those of ``AocCpService.ned`` by default (the fitted q of D3); give the ones of the run.
-"""
+"""Check of the AoC generation rule in an exported run: what the senders did, what the receivers got. Uses numpy, pandas and pyarrow only."""
 from __future__ import annotations
 
 import argparse

@@ -1,23 +1,4 @@
-"""The single-link runs (task C1): read the grid of runs and check each run against its period and its loss.
-
-The single-link scenario (``artery-ext/link``) puts three cars on a straight road at the same speed. The
-receiver knows the object only through the CPMs of the sender. The CPMs are sent with a fixed period T and each
-copy is lost with probability p (``AocCpService``). The grid of the plan is T in {1, 0.5, 0.2, 0.1} s and
-p in {0, 0.1, 0.3, 0.5}: 16 runs. This module reads the exported runs and checks that each one is what its
-settings say, before tasks C2 and C3 compare them with the formulas of the theory note.
-
-    aoc-link ROOT                    # every run folder under ROOT with an export_summary.json
-    aoc-link ROOT --grid             # also checks that the 16 runs of the plan are all there, once each
-
-The checks of one run:
-  - the period: the median time between two CPMs of a sender is T, within 1%;
-  - the loss: the share of the copies dropped, among the copies that arrived or were dropped, is p within
-    three standard errors (plus 0.005 for the rounding);
-  - the receiver got the object: at least one received row about an object that the receiver's own sensors
-    never saw, and the share of the sender's CPMs that reached the receiver (from its first reception on) is at
-    least 0.9 (1 - p) - 0.05;
-  - the single link: in the scenario of the plan the receiver's own sensors see nothing.
-"""
+"""The single-link runs: read the grid of runs and check each one against its period and its loss."""
 from __future__ import annotations
 
 import argparse

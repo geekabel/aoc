@@ -1,21 +1,5 @@
 #!/usr/bin/env python3
-"""
-A4 of the AoC plan: the inverse rate law and the DCC feasibility check.
-
-What the script does
-  1. Inverse laws with the plateau surrogate:
-     Poisson   smallest generation rate for a target (a formula, Lambert W)
-     periodic  longest period for a target (a formula without loss,
-               bisection with loss)
-     floor     longest period that keeps alpha above the target at all times
-  2. Check of the inverses: put the result back into the forward formulas,
-     and compare with the inverse of the exact law (numerical).
-  3. Required rates per class and target.
-  4. DCC feasibility: required rate against the rate allowed in each DCC state.
-
-Run:  python -m aoc.theory.rates        (about 1 minute)
-Needs numpy and scipy. The run writes a4_results.json in the current folder.
-"""
+"""The inverse law: the message rate a target average confidence needs, and the check against the DCC limits."""
 import json
 import math
 

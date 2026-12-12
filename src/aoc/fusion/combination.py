@@ -1,36 +1,4 @@
-"""The fusion of the evidence about one real object (task B6).
-
-After the association (B3), the objects of a tick are in groups: the objects of one group are one real object.
-After the evidence (B4) and the discount (B5), each object carries two mass functions: existence and class.
-This module combines the mass functions of each group into one, with the rules of step 5 of the plan:
-
-  on-board sensors   the radar, the camera and so on see the object on their own: their pieces of evidence are
-                     distinct. They are combined with the conjunctive rule (Dempster's rule without the normalisation).
-  received objects   several neighbours may report the same object, and they may have got it from the same place
-                     (one of them saw it, the others repeat it). Their pieces of evidence may share their origin.
-                     They are combined with the cautious rule of Denoeux (2008): a piece of evidence that reaches the
-                     vehicle twice counts once, so shared origins cannot inflate the confidence.
-  the two together   the on-board result and the received result are distinct: the conjunctive rule.
-
-The conflict (the mass of the empty set) is kept in the fused mass functions, as the plan asks for it as a
-diagnostic (the open-world reading of the Transferable Belief Model). ``belief.normalize`` removes it. With the
-existence evidence of task B4 there is never any conflict on the existence frame: every source supports "the
-object exists" or says nothing. Conflict appears on the class frame when two sources name different classes.
-
-Outputs per fused object: the two mass functions, the belief and the plausibility that the object exists,
-the pignistic probability of each class, the conflict, and how many sources of each kind took part.
-The place and the speed of the fused object come from the kinematic fusion of task B7, not from here.
-
-The plan compares this rule (B3 of the plan) with "Dempster only" (B4 of the plan, the ablation): the received
-objects are then combined with the conjunctive rule too. ``CombinationModel(cpm_rule="conjunctive")`` gives it.
-
-    from aoc.fusion.combination import fuse
-    fused = fuse(aligned.objects, groups, trusted)          # groups from associate(aligned), trusted from discount_evidence
-    fused.objects                                            # one row per real object
-    fused.existence, fused.classes                           # its mass functions
-
-Run this module to check a run:  python -m aoc.fusion.combination RUN_FOLDER      (command ``aoc-combine``)
-"""
+"""The fusion of the evidence about one real object: the objects of a group combined by the rule of the chosen way."""
 from __future__ import annotations
 
 import argparse
@@ -57,19 +25,12 @@ RULES = {"conjunctive": belief.conjunctive, "cautious": belief.cautious, "dempst
 
 @dataclass(frozen=True)
 class CombinationModel:
-    """Which rule combines which pieces of evidence.
+    """Which rule combines which pieces of evidence."""
 
-    local_rule     rule for the objects of the on-board sensors of one group (default "conjunctive")
-    cpm_rule       rule for the received objects of one group (default "cautious"; "conjunctive" is the ablation of the plan)
-    across_rule    rule between the on-board result and the received result (default "conjunctive")
-    min_ignorance  the cautious rule needs some mass on the whole frame. A mass function with less than this
-                   on the whole frame gets this much, taken from its other masses in proportion (default 1e-9)
-    """
-
-    local_rule: str = "conjunctive"
-    cpm_rule: str = "cautious"
-    across_rule: str = "conjunctive"
-    min_ignorance: float = 1e-9
+    local_rule: str = "conjunctive"           # rule for the objects of the on-board sensors of a group
+    cpm_rule: str = "cautious"                # rule for the received objects of a group
+    across_rule: str = "conjunctive"          # rule between the on-board result and the received result
+    min_ignorance: float = 1e-9               # least mass on the whole frame, needed by the cautious rule
 
     def __post_init__(self):
         for name in (self.local_rule, self.cpm_rule, self.across_rule):
@@ -79,7 +40,7 @@ class CombinationModel:
             raise ValueError("min_ignorance must be a number between 0 and 1")
 
 
-#: The names of the plan for the ways to combine.
+#: The ways to combine, by name.
 COMBINATION_NAMES = {"cautious": "cautious rule for the received objects (B3)", "conjunctive": "Dempster only (B4, ablation)"}
 
 
@@ -114,11 +75,7 @@ def _not_dogmatic(frame, table: np.ndarray, floor: float) -> np.ndarray:
 
 
 def _combine_by_group(frame, table: np.ndarray, group_of_row: np.ndarray, n_groups: int, rule: str, floor: float) -> tuple[np.ndarray, np.ndarray]:
-    """One mass function per group from the rows of a table, with a rule. Returns (table of groups, group has at least one row).
-
-    The rows of all groups are combined at the same time: the first row of every group, then the second row of
-    every group with the result, and so on. A group without a row gets "I do not know".
-    """
+    """One mass function per group from the rows of a table, with a rule. Returns (table of groups, group has at least one row)."""
     out = belief.vacuous(frame, n_groups)
     has = np.zeros(n_groups, dtype=bool)
     if not len(group_of_row):
@@ -142,12 +99,7 @@ def _combine_by_group(frame, table: np.ndarray, group_of_row: np.ndarray, n_grou
 
 
 def fuse(objects: pd.DataFrame, groups, trusted: Discounted, model: CombinationModel | None = None, t: float = np.nan, ego: str = "") -> Fused:
-    """Combines the evidence of the objects of each group into one mass function per frame.
-
-    objects   ``aligned.objects`` (one row per object of the tick)
-    groups    the group number of each object, from ``associate`` (objects with the same number are one real object)
-    trusted   the discounted evidence of the same objects, in the same order (``discount_evidence``)
-    """
+    """Combines the evidence of the objects of each group into one mass function per frame."""
     model = model or CombinationModel()
     groups = np.asarray(groups)
     n = len(objects)
@@ -220,12 +172,7 @@ def group_truth(fused: Fused, objects: pd.DataFrame) -> tuple[np.ndarray, np.nda
 
 
 def really_there_fused(fused: Fused, objects: pd.DataFrame, truth: pd.DataFrame, epsilon: float) -> np.ndarray:
-    """True for each fused object whose true object is within ``epsilon`` of the place of its newest member.
-
-    Before the kinematic fusion (task B7), the place of a fused object is the one of its newest member.
-    An object whose members name different true objects is a wrong association: it counts as not there.
-    This reads the ground truth: it is for the checks only.
-    """
+    """True for each fused object whose true object is within ``epsilon`` of its newest member. Reads the ground truth: for the checks only."""
     chosen, agree = group_truth(fused, objects)
     place = dict(zip(truth["obj_id"].to_numpy(dtype=object), zip(truth["x"].to_numpy(dtype=float), truth["y"].to_numpy(dtype=float))))
     true_xy = np.array([place.get(name, (np.nan, np.nan)) if name is not None else (np.nan, np.nan) for name in chosen], dtype=float).reshape(len(fused), 2)
@@ -237,12 +184,7 @@ def really_there_fused(fused: Fused, objects: pd.DataFrame, truth: pd.DataFrame,
 
 def check_run(run: Run, model: CombinationModel | None = None, trust: TrustModel | None = None, evidence_model: EvidenceModel | None = None,
               association: AssociationConfig | None = None, period: float = 0.1, hold: float | None = None) -> dict:
-    """Runs the whole evidential chain on a run (align, associate, evidence, discount, fuse), checks the fused
-    mass functions and measures the fused belief against the truth.
-
-    Four variants of the plan are measured: B0 full trust and B1 cutoff (Dempster only), B3 the discount with the
-    cautious rule for the received objects, B4 the discount with Dempster only (the ablation).
-    """
+    """Runs the whole evidential chain on a run, checks the fused mass functions and measures the fused belief against the truth for the ways B0, B1, B3 and B4."""
     model = model or CombinationModel()
     trust = (trust or TrustModel()).for_run(run)
     if trust.law != "aoc":

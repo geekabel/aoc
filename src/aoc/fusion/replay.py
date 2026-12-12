@@ -1,26 +1,4 @@
-"""The replay loader (task B2).
-
-A simulation run is made once in Artery and exported once (``aoc-export``). This module loads the
-exported run and plays it again for one vehicle, tick by tick, the way its fusion would live it.
-
-    from aoc.fusion.replay import load_run
-
-    run = load_run("results/.../parquet")            # the noise model is applied here
-    for tick in run.replay("flow0.0"):               # one tick every 0.1 s
-        tick.t           # time of the tick in s
-        tick.local       # what the on-board sensors of the vehicle measured at this tick
-        tick.v2x_new     # the CPM objects received since the last tick
-        tick.v2x         # the newest state known from each sender about each object, with its age now
-        tick.truth       # the true objects at this tick (for evaluation only)
-
-``local``, ``v2x_new`` and ``v2x`` have the columns of the observations table, plus ``age_now``: the time
-of the tick minus the measurement time. Text columns hold Python strings, and None where a value is missing.
-Each table of a tick is a copy: changing it does not affect the next ticks.
-
-What a fusion may read: every column, except those whose name starts with ``gt_`` (ground truth).
-
-Run this module to check a run:  python -m aoc.fusion.replay RUN_FOLDER      (command ``aoc-replay``)
-"""
+"""The replay loader: an exported run read tick by tick, with its noise model and its sensor tables."""
 from __future__ import annotations
 
 import argparse
@@ -45,12 +23,7 @@ TRUTH_COLUMNS = ("gt_match_id", "gt_dist", "gt_x", "gt_y", "gt_vx", "gt_vy", "gt
 
 
 def _plain(frame: pd.DataFrame) -> pd.DataFrame:
-    """The same table with plain column types, so that a tick costs little.
-
-    Text columns become Python strings, with None where a value is missing.
-    Whole-number columns that allow missing values become float64, with NaN where a value is missing.
-    So the sensor rows and the CPM rows of a tick have the same column types.
-    """
+    """The same table with plain column types (strings, float64), so that a tick costs little."""
     out = {}
     for name in frame.columns:
         col = frame[name]
@@ -105,15 +78,8 @@ class Run:
 
     def replay(self, ego: str, period: float = 0.1, t_start: float | None = None, t_end: float | None = None,
                hold: float | None = None, drop_self: bool = True) -> Iterator[Tick]:
-        """Yields one Tick per fusion time for one vehicle.
-
-        period     time between two ticks in s (0.1 = the 10 Hz of the plan); a multiple of the step of the truth table
-        t_start    first tick (default: the first tick where the vehicle has a row)
-        t_end      last tick (default: the last simulation step, or the last true step of the vehicle if it leaves before)
-        hold       an object known from a CPM leaves ``tick.v2x`` when its age is above this value in s.
-                   Default None: it stays until the end. The fusion decides what an old object is worth.
-        drop_self  leave out the CPM objects that describe the vehicle itself (default True).
-                   The loader finds them with the ground truth. A real vehicle would use its own position.
+        """Yields one Tick per fusion time for one vehicle, every ``period`` s from ``t_start`` to ``t_end``; ``hold`` forgets a CPM object older than this,
+        ``drop_self`` leaves out the CPM objects about the vehicle itself.
         """
         if not period > 0.0:
             raise ValueError("period must be positive")
@@ -225,23 +191,8 @@ def _read_receivers(path: str, wanted: list[str]) -> pd.DataFrame:
 
 def load_run(folder: str | os.PathLike, noise: NoiseModel | None | bool = True, missing: str = "raise",
              sensors: SensorTables | None | bool = True, weather: str | None = None, receivers=None) -> Run:
-    """Loads one exported run: the folder that holds observations.parquet and truth.parquet.
-
-    noise    True: the default noise model (sigma_x 0.3 m, sigma_v 0.5 m/s, seed 0).
-             A NoiseModel: this one. None or False: no noise, the logged values are kept as they are.
-    missing  what to do with observations that have no true object or no time: "raise" or "drop".
-             The number of rows left out is in ``run.dropped``.
-    sensors  True: the default sensor tables (the detection probabilities of the plan, seed 0): the rows
-             that a sensor missed in this weather are left out, and every row gets its ``range_m``.
-             A SensorTables: this one. None or False: every logged row is kept.
-    weather  the weather of the replay: "clear" or "rain" (or any weather of the tables). None: the weather
-             the exporter wrote (option --weather), else "clear". It is kept in ``run.weather`` for the
-             reliability tables of the discounting.
-    receivers  None: every row. A list of vehicles: only their received rows (``src`` v2x) are read, with every
-             sensor row the table holds (the sensor tables need the sender's own rows to decide the fate of its
-             CPM rows, and the sensor rows are few). The file is read one row group at a time and filtered, so
-             the memory is that of the rows kept. The grid of D1 is replayed one receiver at a time this way: the
-             received rows of a dense run are tens of millions. The result is the one of a full load.
+    """Loads one exported run (observations.parquet and truth.parquet) with its noise model, its sensor tables and its weather; ``receivers`` reads only the
+    received rows of some vehicles, one row group at a time.
     """
     if missing not in ("raise", "drop"):
         raise ValueError('missing must be "raise" or "drop"')
@@ -293,12 +244,7 @@ def _measurement_ids(obs: pd.DataFrame) -> pd.DataFrame:
 
 
 def check_run(run: Run, period: float = 0.1) -> dict:
-    """Replays every vehicle of a run and checks the noise against its model. Returns the numbers and the problems.
-
-    The checks do not trust the columns written by the noise model. The true state is looked up again
-    in the truth table, by another path (an exact match on the time), for every row whose measurement
-    time is a step of the truth table.
-    """
+    """Replays every vehicle of a run and checks the noise against its model by a second lookup of the truth. Returns the numbers and the problems."""
     obs, problems = run.obs, []
     out = {"rows": int(len(obs)), "vehicles": len(run.egos), "rows_left_out_at_loading": int(run.dropped)}
     if not len(obs):

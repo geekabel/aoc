@@ -1,29 +1,5 @@
 #!/usr/bin/env python3
-"""
-A2 of the AoC plan: the discount law alpha(Delta) and the half-life per class.
-
-What the script does
-  1. Closed forms: sigma^2(Delta), alpha(Delta), half-life, tau.
-  2. Monte Carlo check of steps 1 and 2 (simulated motion, no formula reused).
-  3. Half-life table per class, with the delay offset d0.
-  4. Sensitivity: epsilon in {1, 1.5, 2} m, q x0.5 and x2.
-  5. Non-isotropic error: bounds with the smallest and largest eigenvalue.
-  6. Error of the exponential surrogate exp(-Delta/tau).
-  7. Maneuver check: Singer acceleration model against the white-noise model.
-
-Run:  python -m aoc.theory.reliability            (about 1 minute)
-      python -m aoc.theory.reliability --plot     (also writes a2_alpha_per_class.png)
-Needs numpy and scipy. matplotlib only for --plot.
-The run writes a2_results.json in the current folder (see --json).
-
-Notation
-  Delta   age of the object: now minus measurement time at the sender [s]
-  alpha   reliability in [0, 1]. The discount RATE of Shafer is 1 - alpha.
-  eps     task tolerance on the position error [m]
-  sx, sv  std of position [m] and velocity [m/s] at Delta = 0, per axis
-  sxv     position-velocity covariance at Delta = 0, per axis [m^2/s]
-  q       intensity of the white acceleration noise [m^2/s^3]
-"""
+"""The confidence curve alpha(age) per class, its half-life and its plateau formula."""
 import argparse
 import json
 import math
@@ -90,11 +66,8 @@ def tau_from_half_life(d_half):
 # Monte Carlo: simulate the motion, do not reuse the formulas
 # ----------------------------------------------------------------------------
 def monte_carlo_alpha(sx, sv, sxv, q, eps, ages, n=200_000, dt=0.01, seed=1):
-    """
-    Truth: 2D nearly-constant-velocity motion, dv = sqrt(q) dW, dx = v dt.
-    Receiver: holds an estimate with error covariance [[sx^2, sxv], [sxv, sv^2]]
-    per axis at age 0 and predicts with constant velocity.
-    Returns the empirical P(|error| <= eps) at each age.
+    """The empirical P(|error| <= eps) at each age, for a nearly constant velocity truth and a receiver that predicts with constant velocity from an estimate with
+    the given error covariance.
     """
     rng = np.random.default_rng(seed)
     cov0 = np.array([[sx**2, sxv], [sxv, sv**2]])

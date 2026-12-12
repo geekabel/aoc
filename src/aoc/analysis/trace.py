@@ -1,34 +1,4 @@
-"""The belief of one vehicle in one true object over time (task C7, figure F6 of the plan).
-
-The pipeline of B2 to B7 gives, at every tick, one fused object per real object the vehicle knows, with a belief
-and a plausibility that the object exists. This module follows one true object (the pedestrian of the
-occluded-VRU scenario) through the ticks of one vehicle (the ego) and writes down, tick by tick:
-
-    bel, pl        the belief and the plausibility of the fused object that stands for the true object
-                   (the one with the highest belief when the association made two), NaN when the vehicle knows
-                   nothing about it
-    n_local        sensor rows of the vehicle about the object at this tick
-    n_new          CPM rows about the object received since the last tick
-    n_known        CPM objects about it in the memory of the vehicle
-    groups         fused objects that stand for the true object (more than one: the association split it)
-
-Two views of the same run are compared:
-
-    with V2X       the run as it is: the vehicle fuses its sensors and the CPMs it received. The pipeline keeps
-                   a memory of the CPMs (a received object is forgotten after ``hold`` seconds) and none of the
-                   own sensors: when they miss the object and no CPM is there, the belief is NaN (nothing known).
-    own sensors    the CPM rows are taken out before the replay. When the vehicle's own sensors miss the object,
-                   the trace remembers the last own report and ages it: the rows of that tick are fused as the
-                   pipeline fused them then, and the result is discounted once by the age with the law of the
-                   way (the proposed law lets the belief fall along the curve of the note; full trust and the
-                   cutoff keep it, the cutoff being a rule for received objects). The memory is forgotten after
-                   ``hold`` seconds, like the one of the CPMs. This memory is a device of the trace, not a step of the pipeline, which keeps no
-                   track of its own detections: it answers "what would the vehicle believe of its last own report,
-                   read on the curve of the note". This is the "local-only" curve of F6.
-
-The plausibility is 1 as long as no source speaks against the object; the band between belief and plausibility
-is then 1 - bel, and "the band tightens" means the belief rises.
-"""
+"""The belief of one vehicle in one true object over time."""
 from __future__ import annotations
 
 from dataclasses import replace
@@ -66,12 +36,8 @@ def _combination_of(model: EvaluationModel) -> dict:
 
 def belief_trace(run: Run, ego: str, target: str, model: EvaluationModel | None = None, ways: tuple = ("B0", "B1", "B3"),
                  local_only: bool = False, t_start: float | None = None, t_end: float | None = None) -> pd.DataFrame:
-    """The belief of ``ego`` in the true object ``target`` at every tick, for the given ways (B2 is not a belief).
-
-    local_only: the CPM rows are taken out, and when the ego's sensors miss the object, the last own report is
-    remembered and aged (see the module docstring). The replay starts at the first tick of the ego whatever
-    ``t_start``, so that the memory is the same whatever the window; only the ticks of the window are returned.
-    The result has the columns ``COLUMNS``.
+    """The belief of ``ego`` in the true object ``target`` at every tick, for the given ways; ``local_only`` takes the CPM rows out and ages the last own report
+    when the sensors miss the object.
     """
     model = model or EvaluationModel()
     unknown = [w for w in ways if w not in WAYS or w == "B2"]
@@ -123,13 +89,9 @@ def belief_trace(run: Run, ego: str, target: str, model: EvaluationModel | None 
 
 
 def remembered_belief(last_local: pd.DataFrame, t: float, trust, combination, model: EvaluationModel) -> tuple[float, float]:
-    """The belief and the plausibility of the last own rows about an object, aged to time ``t``.
-
-    The rows are fused as the pipeline fused them at the detection (their evidence, discounted at the age they had
-    then, combined with the rule for the own sensors), and the result is discounted once by the reliability of the
-    age they have now: the sensors saw one object at one time, and it is that one object that moved since, so the
-    age counts once and not once per sensor (the three sensors of a car are not three independent witnesses of
-    where the object is now)."""
+    """The belief and plausibility of the last own rows about an object, aged to time ``t``: fused as at the detection, then discounted once by the age they have
+    now.
+    """
     evidence = build_evidence(last_local, model.evidence)
     trusted = discount_evidence(evidence, last_local, trust)
     fused = fuse(last_local, np.zeros(len(last_local), dtype=int), trusted, combination)

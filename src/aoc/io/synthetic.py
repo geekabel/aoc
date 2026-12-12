@@ -1,32 +1,4 @@
-"""Synthetic streams (task B9): small runs whose right answer is known.
-
-A run from Artery is realistic, but nobody knows what the right fusion result is. A synthetic run is the
-opposite: a few cars on straight lines, an on-board sensor with a known range, messages with a known delay
-and a known loss, a car that leaves at a known time. On such a stream the pipeline must give numbers that
-can be computed by hand or from the formulas of the theory note. The tests of ``tests/test_synthetic.py``
-do exactly that, for the whole pipeline v1 (align, associate, evidence, discount, fuse, kinematics, metrics).
-
-    from aoc.io.synthetic import Car, Scenario, make_run, write_run
-
-    cars = (Car("a", x=0.0, y=0.0, vx=10.0), Car("b", x=50.0, y=5.0, vx=10.0), Car("c", x=100.0, y=0.0, vx=-10.0))
-    run = make_run(Scenario(cars, duration=10.0, delay=0.2, loss=0.1))      # a Run, as load_run gives one
-    write_run(Scenario(cars), "runs/synthetic")                             # parquet files for the aoc-* commands
-
-What the stream holds
-  Every car is a vehicle with an on-board sensor ("radar") that sees every other car within ``sensor_range``
-  at every step, and sends a CPM every ``cpm_period`` with the cars it sees, measured at the time of sending.
-  A CPM reaches every other car within ``cpm_range``; each copy is lost with probability ``loss`` and
-  arrives after ``delay`` (a fixed value, or a value drawn between two bounds). The measurement noise is the
-  one of the replay (``NoiseModel``): the values written in the table are exact, and ``make_run`` adds the noise
-  the way ``load_run`` does.
-
-Motion
-  Constant speed on a straight line by default. ``turn`` adds a constant turn rate (degrees per second).
-  ``wobble`` adds a random acceleration of intensity q (m^2/s^3), the motion model of the alignment:
-  with wobble equal to the motion value of the class, the reliability curve is exact for this stream.
-
-Run this module to write a run:  python -m aoc.io.synthetic OUT_FOLDER [--scenario NAME]   (command ``aoc-synthetic``)
-"""
+"""Synthetic runs: small runs whose right answer is known, to test the pipeline."""
 from __future__ import annotations
 
 import argparse
@@ -48,30 +20,19 @@ _US = 1_000_000
 
 @dataclass(frozen=True)
 class Car:
-    """One true object, which is also a vehicle with a sensor and a radio.
+    """One true object, which is also a vehicle with a sensor and a radio."""
 
-    name        its SUMO-like id
-    x, y        place at ``t_in`` in m (x east, y south, as in Artery)
-    vx, vy      speed in m/s
-    t_in        time it enters the simulation in s
-    t_out       time it leaves, or None to stay until the end
-    cls         class of the observations table (passenger_car, pedestrian, ...)
-    turn        turn rate in degrees per second (0: straight line)
-    wobble      intensity q of a random acceleration in m^2/s^3 (0: constant speed)
-    sends       whether it sends CPMs
-    """
-
-    name: str
-    x: float = 0.0
+    name: str                                 # its SUMO-like id
+    x: float = 0.0                            # position at t_in (m), x east and y south as in Artery
     y: float = 0.0
-    vx: float = 0.0
+    vx: float = 0.0                           # speed (m/s)
     vy: float = 0.0
-    t_in: float = 0.0
-    t_out: float | None = None
-    cls: str = "passenger_car"
-    turn: float = 0.0
-    wobble: float = 0.0
-    sends: bool = True
+    t_in: float = 0.0                         # time it enters the simulation (s)
+    t_out: float | None = None                # time it leaves, or None
+    cls: str = "passenger_car"                # class of the observations table
+    turn: float = 0.0                         # turn rate (degrees per second)
+    wobble: float = 0.0                       # intensity q of a random acceleration (m2/s3)
+    sends: bool = True                        # whether it sends CPMs
 
 
 @dataclass(frozen=True)
@@ -182,12 +143,7 @@ def make_observations(scenario: Scenario, truth: pd.DataFrame | None = None) -> 
 
 
 def make_tables(scenario: Scenario, truth: pd.DataFrame | None = None) -> dict:
-    """The tables of a synthetic run with exact states: truth, observations, and the messages as the exporter writes them.
-
-    cpm_tx     one row per CPM sent (t_tx, tx_id, station_id, reference_time_ms, n_objects)
-    cpm_rx     one row per copy received (t_rx, rx_id, station_id, reference_time_ms, tx_id, t_tx, delay)
-    cpm_drop   one row per copy lost (t_drop, rx_id, station_id, reference_time_ms, tx_id, t_tx); a lost copy is counted at its arrival time
-    """
+    """The tables of a synthetic run with exact states: truth, observations, and the messages (cpm_tx, cpm_rx, cpm_drop) as the exporter writes them."""
     truth = make_truth(scenario) if truth is None else truth
     names = [car.name for car in scenario.cars]
     classes = {car.name: car.cls for car in scenario.cars}

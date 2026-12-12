@@ -1,9 +1,4 @@
-"""The columns of the observations table, as a Markdown document.
-
-Run:  python -m aoc.io.schema > docs/observations_schema.md
-
-The list of columns lives in one place, ``aoc.io.export.OBS_COLUMNS``. This module only prints it.
-"""
+"""The columns of the observations table, as a Markdown document (``make schema``)."""
 from .export import EXPORT_VERSION, OBS_COLUMNS
 
 N_PLAN = 27          # the first 27 columns are the ones listed in the Plan
