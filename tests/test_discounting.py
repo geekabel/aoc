@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from aoc.analysis.calibration import CalibrationBins, brier_score, expected_calibration_error, fit_scalar
+from aoc.analysis.calibration import CalibrationIntervals, brier_score, expected_calibration_error, fit_scalar
 from aoc.analysis.motion import true_motion
 from aoc.fusion import belief, discounting
 from aoc.fusion.alignment import Q_BY_CLASS, align, predict
@@ -429,7 +429,7 @@ def test_calibration_error():
     confidence = np.array([0.95] * 10 + [0.05] * 10)
     assert expected_calibration_error(confidence, [1] * 10 + [0] * 10) == pytest.approx(0.05)
     assert expected_calibration_error(confidence, [1] * 5 + [0] * 5 + [0] * 10) == pytest.approx(0.5 * 0.45 + 0.5 * 0.05)
-    assert expected_calibration_error([1.0, 1.0, 0.0], [1, 1, 0]) == 0.0      # a confidence of 1 is in the last bin
+    assert expected_calibration_error([1.0, 1.0, 0.0], [1, 1, 0]) == 0.0      # a confidence of 1 is in the last interval
     assert np.isnan(expected_calibration_error([], []))
     rng = np.random.default_rng(11)
     p = rng.random(200_000)
@@ -442,9 +442,9 @@ def test_calibration_error():
     for bad_hit in (np.nan, 0.5, 2):
         with pytest.raises(ValueError, match="True or False"):
             expected_calibration_error([0.2], [bad_hit])
-    for bad_bins in (0, 2.5):
-        with pytest.raises(ValueError, match="number of bins"):
-            CalibrationBins(bad_bins)
+    for bad_count in (0, 2.5):
+        with pytest.raises(ValueError, match="number of intervals"):
+            CalibrationIntervals(bad_count)
 
 
 def test_brier_score():
@@ -462,18 +462,18 @@ def test_calibration_bins_piece_by_piece():
     rng = np.random.default_rng(12)
     p = rng.random(5000)
     hit = rng.random(5000) < p
-    bins = CalibrationBins()
+    intervals = CalibrationIntervals()
     for part in np.array_split(np.arange(5000), 7):
-        bins.add(p[part], hit[part])
-    assert bins.total == 5000 and bins.error() == pytest.approx(expected_calibration_error(p, hit))
-    assert bins.brier() == pytest.approx(np.mean((p - hit) ** 2))
-    table = bins.table()
+        intervals.add(p[part], hit[part])
+    assert intervals.total == 5000 and intervals.error() == pytest.approx(expected_calibration_error(p, hit))
+    assert intervals.brier() == pytest.approx(np.mean((p - hit) ** 2))
+    table = intervals.table()
     assert len(table) == 10 and sum(line["count"] for line in table) == 5000
     for number, line in enumerate(table):
         inside = (p >= number / 10) & (p < (number + 1) / 10)
         assert line["count"] == inside.sum() and line["confidence"] == pytest.approx(p[inside].mean()) and line["frequency"] == pytest.approx(hit[inside].mean())
     by_hand = sum(line["count"] * abs(line["confidence"] - line["frequency"]) for line in table) / 5000
-    assert bins.error() == pytest.approx(by_hand)
+    assert intervals.error() == pytest.approx(by_hand)
 
 
 def test_fit_of_the_motion_value_finds_the_true_one():

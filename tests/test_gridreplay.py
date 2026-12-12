@@ -71,8 +71,8 @@ def test_the_evaluation_one_receiver_at_a_time_equals_the_whole_one(exported_run
     steps = sum(int(((run.truth["obj_id"] == e) & (run.truth["t"] >= 10.0 - 1e-9)).sum()) for e in egos)          # the receivers' own steps from 10 s on
     assert later["ticks"].iloc[0] < whole["ticks"].iloc[0] and later["ticks"].iloc[0] == steps
     assert later["entries"].iloc[0] < whole["entries"].iloc[0]                                                     # what was in range at 10 s is no entry
-    bins = state.bins("", model)
-    assert len(bins) == 50 and bins["count"].sum() == 5 * whole["fused_objects"].iloc[0] and set(bins["way"]) == set(whole["way"])
+    diagram = state.reliability_diagram("", model)
+    assert len(diagram) == 50 and diagram["count"].sum() == 5 * whole["fused_objects"].iloc[0] and set(diagram["way"]) == set(whole["way"])
 
 
 # ---------------------------------------------------------------- the grid replay
@@ -95,8 +95,8 @@ def test_replay_run_gives_the_metrics_the_bins_and_the_events(tmp_path):
     metrics = pd.DataFrame(out["metrics"])
     assert len(metrics) == 5 and set(metrics["way"]) == set(gridreplay.WAYS) and (metrics["hold"] == 5.0).all()
     assert metrics["ticks"].iloc[0] > 0 and metrics["calibration_error"].between(0, 1).all() and metrics["received_rows"].iloc[0] > 0
-    bins = pd.DataFrame(out["bins"])
-    assert len(bins) == 50 and bins["count"].sum() == 5 * metrics["fused_objects"].iloc[0]
+    diagram = pd.DataFrame(out["bins"])
+    assert len(diagram) == 50 and diagram["count"].sum() == 5 * metrics["fused_objects"].iloc[0]
     events = pd.DataFrame(out["events"])
     assert len(events) == 4 and set(events["way"]) == set(gridreplay.EVENT_WAYS) and (events["event"] == 1).all()
     assert events["occlusion"].all() and events["lost"].iloc[0] == pytest.approx(GAP[0], abs=0.11)

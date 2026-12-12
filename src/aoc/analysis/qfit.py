@@ -103,15 +103,15 @@ def fit_q(hit: np.ndarray, spread: np.ndarray, age: np.ndarray, epsilon: float =
     return q, log_likelihood(q, hit, spread, age, epsilon, n), at_edge
 
 
-def calibration_error(alpha: np.ndarray, hit: np.ndarray, bins: int = 10, n: np.ndarray | None = None) -> float:
-    """The calibration error of a reliability curve against the hits: the sum over 10 bins of |mean alpha - hit rate| weighted
-    by the share of points in the bin. ``hit`` and ``n`` as in ``log_likelihood``."""
+def calibration_error(alpha: np.ndarray, hit: np.ndarray, intervals: int = 10, n: np.ndarray | None = None) -> float:
+    """The calibration error of a reliability curve against the hits: the sum over 10 intervals of |mean alpha - hit rate| weighted
+    by the share of points in the interval. ``hit`` and ``n`` as in ``log_likelihood``."""
     n = np.ones(alpha.shape) if n is None else np.asarray(n, dtype=float)
     hits = np.asarray(hit, dtype=float)
-    index = np.clip((np.clip(alpha, 0.0, 1.0) * bins).astype(int), 0, bins - 1)
-    count = np.bincount(index, weights=n, minlength=bins)
-    sum_a = np.bincount(index, weights=alpha * n, minlength=bins)
-    sum_h = np.bincount(index, weights=hits, minlength=bins)
+    index = np.clip((np.clip(alpha, 0.0, 1.0) * intervals).astype(int), 0, intervals - 1)
+    count = np.bincount(index, weights=n, minlength=intervals)
+    sum_a = np.bincount(index, weights=alpha * n, minlength=intervals)
+    sum_h = np.bincount(index, weights=hits, minlength=intervals)
     good = count > 0
     total = float(count.sum())
     return float(np.sum(np.abs(sum_a[good] - sum_h[good])) / total) if good.any() and total else float("nan")
@@ -222,7 +222,7 @@ def format_table(table: pd.DataFrame) -> str:
         lines.append("%-16s %5d %8d %9d %10s %10s %7s %7s %8s %8s" % (r.cls, r.runs, r.rows, r.points, f(r.q_assumed, "%.4g"), f(r.q_fitted, "%.4g"),
                                                                      f(r.ce_assumed, "%.4f"), f(r.ce_fitted, "%.4f"), f(r.half_life_assumed, "%.2f"),
                                                                      f(r.half_life_fitted, "%.2f")))
-    lines.append("q in m^2/s^3; ce = calibration error of the curve against the hits (10 bins); hl = half-life in s with the covariance of a fresh report;")
+    lines.append("q in m^2/s^3; ce = calibration error of the curve against the hits (10 intervals); hl = half-life in s with the covariance of a fresh report;")
     lines.append("the points are the (report, age) pairs, 50 per report, not independent")
     for r in table.itertuples():
         if getattr(r, "at_edge", False):

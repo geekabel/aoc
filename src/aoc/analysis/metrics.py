@@ -18,7 +18,7 @@ from ..fusion.discounting import TrustModel, _q_options, discount_evidence
 from ..fusion.kinematics import KinematicsModel, fuse_states
 from ..fusion.noise import NoiseModel
 from ..fusion.replay import Run, load_run
-from .calibration import CalibrationBins
+from .calibration import CalibrationIntervals
 
 WAYS = ("B0", "B1", "B2", "B3", "B4")
 WAY_NAMES = {"B0": "full trust", "B1": "hard cutoff at 1 s", "B2": "Bayesian inflation", "B3": "AoC (discount, cautious rule)",
@@ -57,10 +57,10 @@ class _Collector:
     """Collects the measures of one way over the ticks of a run."""
 
     def __init__(self):
-        self.bins = CalibrationBins()
+        self.calibration = CalibrationIntervals()
         self.pl_sum = 0.0
         self.bel_sum = 0.0
-        self.bins_pl = np.zeros(10)                     # sum of the plausibilities per bin of the belief, for the coverage
+        self.plausibility_sum = np.zeros(10)                     # sum of the plausibilities per interval of the belief, for the coverage
         self.n = 0
         self.known = 0
         self.in_range = 0
@@ -75,29 +75,29 @@ class _Collector:
         self.wrong = 0
 
     def add(self, bel, pl, hit):
-        self.bins.add(bel, hit)
+        self.calibration.add(bel, hit)
         self.n += len(bel)
         self.pl_sum += float(pl.sum())
         self.bel_sum += float(np.sum(bel))
         index = np.clip((np.clip(bel, 0.0, 1.0) * 10).astype(np.int64), 0, 9)
-        self.bins_pl += np.bincount(index, weights=pl, minlength=10)
+        self.plausibility_sum += np.bincount(index, weights=pl, minlength=10)
 
     def coverage(self) -> float | None:
-        """The share of fused objects whose bin of belief has belief <= share really there <= plausibility."""
+        """The share of fused objects whose interval of belief has belief <= share really there <= plausibility."""
         if not self.n:
             return None
         covered = 0
         for b in range(10):
-            count = self.bins.count[b]
+            count = self.calibration.count[b]
             if count:
-                mean_bel, freq, mean_pl = self.bins.confidence[b] / count, self.bins.hits[b] / count, self.bins_pl[b] / count
+                mean_bel, freq, mean_pl = self.calibration.confidence[b] / count, self.calibration.hits[b] / count, self.plausibility_sum[b] / count
                 if mean_bel - 1e-9 <= freq <= mean_pl + 1e-9:
                     covered += count
         return covered / self.n
 
     def row(self) -> dict:
         n = self.n
-        return dict(fused_objects=n, calibration_error=round(self.bins.error(), 4) if n else None, brier=round(self.bins.brier(), 4) if n else None,
+        return dict(fused_objects=n, calibration_error=round(self.calibration.error(), 4) if n else None, brier=round(self.calibration.brier(), 4) if n else None,
                     coverage=round(self.coverage(), 4) if n else None, sharpness=round((self.pl_sum - self.bel_sum) / n, 4) if n else None,
                     awareness_ratio=round(self.known / self.in_range, 4) if self.in_range else None, objects_in_range=self.in_range,
                     rmse=round(float(np.sqrt(self.se / (2 * self.n_there))), 4) if self.n_there else None, really_there=self.n_there,
@@ -172,18 +172,18 @@ class EvaluationState:
                              no_ego_state=self.counts["no_ego_state"], seconds=round(self.seconds, 1), **network, **self.collectors[way].row()))
         return pd.DataFrame(rows)
 
-    def bins(self, run_id: str, model: "EvaluationModel") -> pd.DataFrame:
-        """The reliability diagram of each way: one row per way and bin of the belief (count, mean belief, share really there,
+    def reliability_diagram(self, run_id: str, model: "EvaluationModel") -> pd.DataFrame:
+        """The reliability diagram of each way: one row per way and interval of the belief (count, mean belief, share really there,
         mean plausibility), the data of figure F5."""
         rows = []
         for way in WAYS:
             c = self.collectors[way]
-            for b in range(c.bins.bins):
-                n = int(c.bins.count[b])
-                rows.append(dict(run_id=run_id, way=way, hold=model.hold, bin=b, low=b / c.bins.bins, high=(b + 1) / c.bins.bins, count=n,
-                                 belief_mean=round(float(c.bins.confidence[b] / n), 5) if n else None,
-                                 share_there=round(float(c.bins.hits[b] / n), 5) if n else None,
-                                 plausibility_mean=round(float(c.bins_pl[b] / n), 5) if n else None))
+            for b in range(c.calibration.intervals):
+                n = int(c.calibration.count[b])
+                rows.append(dict(run_id=run_id, way=way, hold=model.hold, bin=b, low=b / c.calibration.intervals, high=(b + 1) / c.calibration.intervals, count=n,
+                                 belief_mean=round(float(c.calibration.confidence[b] / n), 5) if n else None,
+                                 share_there=round(float(c.calibration.hits[b] / n), 5) if n else None,
+                                 plausibility_mean=round(float(c.plausibility_sum[b] / n), 5) if n else None))
         return pd.DataFrame(rows)
 
 
@@ -362,7 +362,7 @@ def main(argv=None) -> int:
         print("  %-4s %-36s %9s %7s %8s %9s %9s %8s %9s %9s %9s"
               % (row["way"], row["name"], number(row["calibration_error"]), number(row["brier"]), percent(row["coverage"]), number(row["sharpness"]),
                  percent(row["awareness_ratio"]), number(row["rmse"]), number(row["ghost_rate"]), number(row["stale_rate"]), number(row["time_to_confident"], 1)))
-    print("  ECE and Brier: 0 is perfect. coverage: share of objects whose bin has belief <= share really there <= plausibility.")
+    print("  ECE and Brier: 0 is perfect. coverage: share of objects whose interval has belief <= share really there <= plausibility.")
     print("  ghost: mean belief of the fused objects that are not really there. stale: the same for objects that left more than 1 s ago (%d objects)."
           % first["stale_objects"])
     print("  t_conf: median time in s from the entry of a true object in the 200 m range to a belief above 0.9 (%s of the entries reach it for B3)."

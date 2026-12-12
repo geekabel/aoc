@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 import pandas as pd
 
-from ..analysis.calibration import CalibrationBins
+from ..analysis.calibration import CalibrationIntervals
 from . import belief
 from .alignment import align
 from .association import AssociationConfig, associate
@@ -192,7 +192,7 @@ def check_run(run: Run, model: CombinationModel | None = None, trust: TrustModel
     variants = {"B0": (replace(trust, law="full_trust"), replace(model, cpm_rule="conjunctive")),
                 "B1": (replace(trust, law="cutoff"), replace(model, cpm_rule="conjunctive")),
                 "B3": (trust, model), "B4": (trust, replace(model, cpm_rule="conjunctive"))}
-    bins = {name: CalibrationBins() for name in variants}
+    calibration = {name: CalibrationIntervals() for name in variants}
     found = {name: dict(invalid=0, bel_above_pl=0, above_members=0, conflict_exists=0) for name in variants}
     counts = dict(ticks=0, objects=0, fused=0, with_local=0, with_received=0, with_both=0, several_senders=0, wrong_groups=0, gone=0)
     gain = []                                                            # bel(E) with Dempster only minus bel(E) with the cautious rule
@@ -226,7 +226,7 @@ def check_run(run: Run, model: CombinationModel | None = None, trust: TrustModel
                     bad["above_members"] += int((bel[only_received] > best[only_received] + 1e-9).sum())
                 if hit is None:
                     hit = really_there_fused(fused, aligned.objects, tick.truth, trust.epsilon)
-                bins[name].add(bel, hit)
+                calibration[name].add(bel, hit)
             fused = results["B3"][0]
             counts["fused"] += len(fused)
             counts["with_local"] += int((fused.objects["n_local"] > 0).sum())
@@ -249,8 +249,8 @@ def check_run(run: Run, model: CombinationModel | None = None, trust: TrustModel
     conflict_class = np.concatenate(conflict_class) if conflict_class else np.zeros(0)
     measure = lambda value: round(value, 4) if counts["objects"] else None
     return dict(**counts, hold=hold, seconds=round(seconds, 1), problems=problems, result="PASS" if not problems else "FAIL",
-                calibration_error={name: measure(bins[name].error()) for name in variants},
-                brier={name: measure(bins[name].brier()) for name in variants},
+                calibration_error={name: measure(calibration[name].error()) for name in variants},
+                brier={name: measure(calibration[name].brier()) for name in variants},
                 gain_mean=round(float(gain.mean()), 4) if len(gain) else None, gain_max=round(float(gain.max()), 4) if len(gain) else None,
                 conflict_class_max=round(float(conflict_class.max()), 4) if len(conflict_class) else None)
 
