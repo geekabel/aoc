@@ -21,6 +21,10 @@
 // With repeatsLoaded > 0 (the ablation of E4) the rule uses repeatsLoaded reports per age limit instead of repeats
 // once DCC holds the generation interval at or above loadedInterval: more reports where the channel loses them.
 //
+// generationRule = "fixed": the mechanics of the AoC rule (new object at once, state change at once, an object due when
+// its report would be older than its period at the next evaluation) with a period per state instead of a curve:
+// fixedPeriodMoving for a moving object, fixedPeriodStopped for a stopped one. The baseline of the AoC rule.
+//
 // Each received CPM is dropped with probability dropProbability, before the service reads it (the random numbers
 // of the module, so a seed set gives the same drops). A dropped CPM is announced with the signal CpmDropped, which
 // the AoC logger writes to cpm_drop.csv.
@@ -34,7 +38,7 @@ simple AocCpService extends CpService
         @signal[CpmDropped](type=artery::CpObject);
         double dropProbability = default(0.0);     // 0 to 1 (excluded): each received CPM is lost with this probability
 
-        string generationRule = default("etsi");   // "etsi", "etsi_abs" or "aoc"
+        string generationRule = default("etsi");   // "etsi", "etsi_abs", "aoc" or "fixed"
         double targetAlpha = default(0.9);         // the target reliability at the receivers
         double tolerance @unit(m) = default(1.5m); // the tolerance eps of the reliability
         double delayEstimate @unit(s) = default(0.1s);  // the delay d the sender assumes between its measurement and the reception
@@ -55,4 +59,6 @@ simple AocCpService extends CpService
         double deviationFraction = default(0.0);   // send when the receiver's prediction is off by this fraction of the tolerance; 0 turns it off
         double maxPeriod @unit(s) = default(4.5s); // the period of an object never exceeds this: the receivers forget an object after their hold (5 s)
         bool emptyCpm = default(false);            // send a CPM at every generation step even when nothing is due
+        double fixedPeriodMoving @unit(s) = default(1s);     // the period of a moving object under "fixed"
+        double fixedPeriodStopped @unit(s) = default(4.5s);  // the period of a stopped object under "fixed"
 }

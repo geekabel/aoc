@@ -785,6 +785,10 @@ C5_FILE_EOF
 // With repeatsLoaded > 0 (the ablation of E4) the rule uses repeatsLoaded reports per age limit instead of repeats
 // once DCC holds the generation interval at or above loadedInterval: more reports where the channel loses them.
 //
+// generationRule = "fixed": the mechanics of the AoC rule (new object at once, state change at once, an object due when
+// its report would be older than its period at the next evaluation) with a period per state instead of a curve:
+// fixedPeriodMoving for a moving object, fixedPeriodStopped for a stopped one. The baseline of the AoC rule.
+//
 // Each received CPM is dropped with probability dropProbability, before the service reads it (the random numbers
 // of the module, so a seed set gives the same drops). A dropped CPM is announced with the signal CpmDropped, which
 // the AoC logger writes to cpm_drop.csv.
@@ -798,7 +802,7 @@ simple AocCpService extends CpService
         @signal[CpmDropped](type=artery::CpObject);
         double dropProbability = default(0.0);     // 0 to 1 (excluded): each received CPM is lost with this probability
 
-        string generationRule = default("etsi");   // "etsi", "etsi_abs" or "aoc"
+        string generationRule = default("etsi");   // "etsi", "etsi_abs", "aoc" or "fixed"
         double targetAlpha = default(0.9);         // the target reliability at the receivers
         double tolerance @unit(m) = default(1.5m); // the tolerance eps of the reliability
         double delayEstimate @unit(s) = default(0.1s);  // the delay d the sender assumes between its measurement and the reception
@@ -819,6 +823,8 @@ simple AocCpService extends CpService
         double deviationFraction = default(0.0);   // send when the receiver's prediction is off by this fraction of the tolerance; 0 turns it off
         double maxPeriod @unit(s) = default(4.5s); // the period of an object never exceeds this: the receivers forget an object after their hold (5 s)
         bool emptyCpm = default(false);            // send a CPM at every generation step even when nothing is due
+        double fixedPeriodMoving @unit(s) = default(1s);     // the period of a moving object under "fixed"
+        double fixedPeriodStopped @unit(s) = default(4.5s);  // the period of a stopped object under "fixed"
 }
 C5_FILE_EOF
     put_file "$EXT_DIR/AocCpService.h" <<'C5_FILE_EOF' || return 1
@@ -889,7 +895,10 @@ private:
 
     // the AoC rule
     bool mAocRule = false;
+    bool mFixedRule = false;      // the fixed-period baseline: the mechanics of the AoC rule with a period per state, not per curve
     bool mEtsiAbsolute = false;   // the rules of ETSI with the position change taken on the absolute position
+    double mFixedPeriodMoving = 1.0;   // the period of a moving object under the fixed rule, s
+    double mFixedPeriodStopped = 4.5;  // the period of a stopped object under the fixed rule, s
     double mTargetAlpha = 0.9;
     double mTolerance = 1.5;      // eps, m
     double mDelayEstimate = 0.1;  // d, s: the delay the sender assumes between its measurement and the reception
@@ -960,6 +969,11 @@ C5_FILE_EOF
  * absolute position (CpService takes it on the position relative to the sender, so a sender that moves sends every
  * stopped object it sees at every step), and that a CPM goes out only when something is due (emptyCpm as above;
  * the standard allows a generation event to produce no CPM). The control grid compares the AoC rule with both.
+ *
+ * With generationRule = "fixed" the service runs the mechanics of the AoC rule (new object at once, state change at
+ * once, an object due when its report would be older than its period at the next evaluation) with a period that does
+ * not come from a curve: fixedPeriodMoving for a moving object, fixedPeriodStopped for a stopped one. It is the
+ * baseline that separates what the class brings from what the motion state brings.
  *
  * The loss (dropProbability) is drawn per received CPM, independently, with the random number generator of
  * the module: the same seed set gives the same drops. A dropped CPM never reaches the service, so the
@@ -1134,13 +1148,22 @@ void AocCpService::initialize()
 
     const std::string rule = par("generationRule").stdstringValue();
     mAocRule = false;
+    mFixedRule = false;
     mEtsiAbsolute = false;
     if (rule == "aoc") {
         mAocRule = true;
+    } else if (rule == "fixed") {
+        mAocRule = true;
+        mFixedRule = true;
     } else if (rule == "etsi_abs") {
         mEtsiAbsolute = true;
     } else if (rule != "etsi") {
-        throw cRuntimeError("AocCpService: generationRule must be 'etsi', 'etsi_abs' or 'aoc', not '%s'", rule.c_str());
+        throw cRuntimeError("AocCpService: generationRule must be 'etsi', 'etsi_abs', 'aoc' or 'fixed', not '%s'", rule.c_str());
+    }
+    mFixedPeriodMoving = par("fixedPeriodMoving");
+    mFixedPeriodStopped = par("fixedPeriodStopped");
+    if (!(mFixedPeriodMoving > 0.0) || !(mFixedPeriodStopped > 0.0)) {
+        throw cRuntimeError("AocCpService: fixedPeriodMoving and fixedPeriodStopped must be positive");
     }
     mTargetAlpha = par("targetAlpha");
     mTolerance = par("tolerance");
@@ -1169,7 +1192,9 @@ void AocCpService::initialize()
     }
     mGenStep = mGenCpmMin;
 
-    if (mAocRule) {
+    if (mFixedRule) {
+        EV_INFO << "AocCpService: fixed periods: moving " << mFixedPeriodMoving << " s, stopped " << mFixedPeriodStopped << " s\n";
+    } else if (mAocRule) {
         // the periods of the rule for the classes named, for the log of the run
         for (const auto& entry : mQByClass) {
             Curve c{entry.second, mSigmaX, mSigmaV};
@@ -1438,8 +1463,8 @@ bool AocCpService::checkPerceivedObjectTrigger(const SimTime& T_now)
         } else {
             // the rule of the note: the report must not be older than the period at the next evaluation. The curve is the
             // one of the report the receiver holds (its class and its state), not of the object now
-            const Curve curve = curveOf(po, mem.stoppedSent);
-            const double T = period(curve, mTargetAlpha, mTolerance, mDelayEstimate, repeatsNow(), mMaxPeriod);
+            const double T = mFixedRule ? (mem.stoppedSent ? mFixedPeriodStopped : mFixedPeriodMoving)
+                                        : period(curveOf(po, mem.stoppedSent), mTargetAlpha, mTolerance, mDelayEstimate, repeatsNow(), mMaxPeriod);
             const double lag = refLag + std::max(0L, po.measurementDeltaTimeMs) / 1000.0;
             const double age = (T_now - mem.included).dbl() + lag;
             if (age + stepShort > T + tiny) {

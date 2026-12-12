@@ -96,7 +96,10 @@ CONTROL = Design("control", {"density": ("low", "high"), "pen": (25, 100), "rule
 # the sender-side ablation of E4: the AoC rule with n = 2 once DCC holds the generation interval at 0.25 s or more, on the
 # loaded conditions of the control grid (the same seeds give the same traffic, so its runs pair with the control runs)
 CONTROL_ABL = Design("control_abl", {"density": ("low", "high"), "pen": (25, 100), "rule": ("aocdcc",), "load": (12, 36)}, 4)
-DESIGNS = {"grid": GRID, "control": CONTROL, "control_abl": CONTROL_ABL}
+# the fixed-period baseline: the mechanics of the AoC rule with a period per state (1 s moving, 4.5 s stopped), on every
+# condition of the control grid, paired with its runs the same way
+CONTROL_FIXED = Design("control_fixed", {"density": ("low", "high"), "pen": (25, 100), "rule": ("fixed",), "load": (0, 12, 36)}, 4)
+DESIGNS = {"grid": GRID, "control": CONTROL, "control_abl": CONTROL_ABL, "control_fixed": CONTROL_FIXED}
 
 
 def run_number(density: str, pen: int, msg: str, seed: int) -> int:
@@ -265,7 +268,7 @@ def compact(numbers: list) -> str:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Index and check the exported runs of the core grid (task D1) or of the control grid (task E2).")
     ap.add_argument("root", help="the results folder of the grid (holds the run folders aoc-<config>-<n>)")
-    ap.add_argument("--design", choices=sorted(DESIGNS), default="grid", help="the design: grid (default), control or control_abl")
+    ap.add_argument("--design", choices=sorted(DESIGNS), default="grid", help="the design: grid (default), control, control_abl or control_fixed")
     ap.add_argument("--out", default=None, help="write the index (one row per run) to this CSV file")
     ap.add_argument("--missing", default=None, help="write the missing run numbers, one per line, to this file")
     ap.add_argument("--list", action="store_true", help="print the table of the runs (run number, cell, seed) and stop")
