@@ -1,6 +1,5 @@
 """Tests of the figures of the core grid (aoc.analysis.gridfigures, task D5): drawn from the handmade tables of the
 database test, and from the real tables when they are there."""
-import sys
 
 import numpy as np
 import pandas as pd
@@ -72,9 +71,3 @@ def test_tables_without_the_rows_needed(results, tmp_path, capsys):
     text = capsys.readouterr().out
     assert "f05: reliability.csv has no object at the hold of 5 s, nothing drawn" in text and "f02: qfit_curves.csv has no class, nothing drawn" in text
     assert text.count("written:") == 2 and "B2" not in text.split("f07_awareness.pdf")[1]
-
-
-def test_without_matplotlib(tmp_path, capsys, monkeypatch):
-    monkeypatch.setitem(sys.modules, "matplotlib", None)
-    assert gridfigures.main(["--results", str(tmp_path), "--out", str(tmp_path)]) == 0
-    assert "matplotlib is not installed: nothing drawn" in capsys.readouterr().out

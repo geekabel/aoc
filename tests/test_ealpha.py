@@ -14,14 +14,6 @@ from aoc.theory import reliability as a2
 PED, CAR = CLASSES["pedestrian"], CLASSES["car (moving)"]
 
 
-def has_matplotlib() -> bool:
-    try:
-        import matplotlib  # noqa: F401
-    except ImportError:
-        return False
-    return True
-
-
 def link_scenario(period, loss, seed=0, duration=330.0, delay=0.02):
     cars = (Car("object", x=300.0, vx=10.0), Car("sender", x=260.0, vx=10.0), Car("receiver", x=80.0, vx=10.0))
     return Scenario(cars, duration=duration, sensor_range=65.0, cpm_period=period, delay=delay, loss=loss, seed=seed,
@@ -159,10 +151,7 @@ def test_grid_command_and_figure(tmp_path, capsys):
     text = capsys.readouterr().out
     assert text.startswith("C3 E[ALPHA] CHECK") and "result:              PASS" in text and "class pedestrian" in text
     assert len(pd.read_csv(tmp_path / "ealpha.csv")) == 4 * len(CLASSES)
-    if has_matplotlib():
-        assert figure.stat().st_size > 1000 and "figure:" in text
-    else:
-        assert not figure.exists()
+    assert figure.stat().st_size > 1000 and "figure:" in text
     assert ealpha.main([str(tmp_path / "nothing")]) == 2
     empty = tmp_path / "empty"
     empty.mkdir()

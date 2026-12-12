@@ -195,9 +195,8 @@ def test_cautious_rule_keeps_the_larger_support_and_counts_shared_evidence_once(
 
 
 def test_rules_agree_with_the_library_dst_py_of_godwin():
-    pytest.importorskip("dempster_shafer", reason="the library dst-py is not installed")
-    import dempster_shafer as ds
-    from dempster_shafer.core.mass_function import MassFunction
+    ds = pytest.importorskip("dempster_shafer", reason="the library dst-py is not installed")
+    MassFunction = ds.core.mass_function.MassFunction
     rng = np.random.default_rng(24)
     for frame in (EXISTENCE, ABC):
         sets = [frame.subset(a) for a in range(1, frame.n_sets)]

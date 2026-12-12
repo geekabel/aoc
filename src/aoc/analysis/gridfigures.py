@@ -21,10 +21,13 @@ import argparse
 import os
 import sys
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.lines import Line2D
+from matplotlib.patches import Polygon
 
-from aoc.analysis import grid
+from aoc.analysis import control, grid
 from aoc.analysis.database import mean_ci
 from aoc.analysis.metrics import WAYS
 
@@ -44,9 +47,6 @@ class NoData(ValueError):
 
 
 def _style():
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
     plt.rcParams.update({"font.family": "serif", "font.serif": ["STIXGeneral", "DejaVu Serif"], "mathtext.fontset": "stix",
                          "font.size": 8, "axes.labelsize": 8, "xtick.labelsize": 7.5, "ytick.labelsize": 7.5, "legend.fontsize": 7,
                          "axes.linewidth": 0.6, "axes.spines.top": False, "axes.spines.right": False, "pdf.fonttype": 42})
@@ -186,7 +186,6 @@ def f08_stale(results: str, path: str) -> dict:
     if not len(cells):
         raise NoData("cells.csv is empty")
     plt = _style()
-    from matplotlib.lines import Line2D
     fig, axes = plt.subplots(1, 2, figsize=(6.9, 2.3), sharex=True)
     numbers = {}
     for ax, col, label in ((axes[0], "stale_rate", "stale-confidence rate"),
@@ -221,7 +220,6 @@ def f09_frontier(results: str, path: str, tables: str | None = None) -> dict:
     the CPM bytes per sender-second), with the Pareto frontier of each load level dashed; right, the paired effect against ETSI (the load
     ratio and the time difference of the same condition and seed, averaged over the seeds) with the region of H4 shaded. The colours say
     the rule (the ETSI rules hollow), the markers the load level."""
-    from aoc.analysis import control
     tables = tables or os.path.join(results, "e3")                   # the tables of aoc-control (results/e4/control with the ablation)
     cells = pd.read_csv(os.path.join(tables, "cells.csv"))
     if not len(cells):
@@ -229,8 +227,6 @@ def f09_frontier(results: str, path: str, tables: str | None = None) -> dict:
     pairs_path = os.path.join(tables, "cell_pairs.csv")
     cell_pairs = pd.read_csv(pairs_path) if os.path.isfile(pairs_path) else pd.DataFrame()
     plt = _style()
-    from matplotlib.lines import Line2D
-    from matplotlib.patches import Polygon
     fig, axes = plt.subplots(1, 3, figsize=(6.9, 2.6))
     numbers = {}
     rules = [r for r in control.RULE_ORDER if r in set(cells["rule"])]
@@ -317,11 +313,6 @@ def main(argv=None) -> int:
     ap.add_argument("--control-tables", default=None, metavar="DIR",
                     help="F9: the folder of the tables of aoc-control (default <results>/e3; results/e4/control for the ablation of E4)")
     args = ap.parse_args(argv)
-    try:
-        import matplotlib  # noqa: F401
-    except ImportError:
-        print("matplotlib is not installed: nothing drawn")
-        return 0
     wanted = [args.only] if args.only else list(FIGURES)
     os.makedirs(args.out, exist_ok=True)
     code = 0

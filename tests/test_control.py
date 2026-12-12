@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from aoc.analysis import control, grid
+from aoc.analysis import control, grid, gridfigures, rulecheck
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 RULES = grid.CONTROL.factors["rule"]
@@ -54,7 +54,6 @@ def test_the_verdict_of_a_pair():
     assert control.verdict(1.0, 0.01) == "FAIL"                     # one point is not more than one point
     assert control.verdict(np.nan, 0.0) == "n/a" and control.verdict(0.5, np.nan) == "n/a"
     assert control.load_measure(0) == "cbr" and control.load_measure(12) == "bytes" and control.load_measure(36) == "bytes"
-    from aoc.analysis import rulecheck
     assert control.verdict is rulecheck.h4_verdict                   # one function for aoc-control and aoc-rulecheck --against
 
 
@@ -264,7 +263,6 @@ def test_an_unreadable_run_is_reported_not_fatal(tmp_path, monkeypatch):
 
 
 def test_run_metrics_checks_the_variables(tmp_path, monkeypatch):
-    from aoc.analysis import rulecheck
     summary = dict(variables={"density": "high", "pen": "25", "rule": "etsi", "load": "0"}, seconds=270.0, senders=1, cpm_rate_hz=1.0, bytes_per_s=1.0,
                    bytes_per_s_without_empty=1.0, objects_per_cpm=1.0, cbr_mean=0.1, receivers=1, receivers_exposed=1, pairs=10, time_above_target=0.5,
                    known=0.6, time_above_target_receivers=0.5, present_s=np.nan)
@@ -281,7 +279,6 @@ def test_run_metrics_checks_the_variables(tmp_path, monkeypatch):
 
 def test_f09_draws_from_the_cells(tmp_path):
     pytest.importorskip("matplotlib")
-    from aoc.analysis import gridfigures
     runs = full_grid((0, 1))
     cells = control.cells(runs)
     (tmp_path / "e3").mkdir()

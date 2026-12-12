@@ -52,7 +52,7 @@ from ..fusion.alignment import align
 from ..fusion.association import AssociationConfig, associate
 from ..fusion.bba import EvidenceModel, build_evidence
 from ..fusion.combination import CombinationModel, fuse, group_truth
-from ..fusion.discounting import TrustModel, discount_evidence
+from ..fusion.discounting import TrustModel, _q_options, discount_evidence
 from ..fusion.kinematics import KinematicsModel, fuse_states
 from ..fusion.noise import NoiseModel
 from ..fusion.replay import Run, load_run
@@ -383,7 +383,6 @@ def main(argv=None) -> int:
     ap.add_argument("--no-sensor-tables", action="store_true", help="no sensor tables: every logged sensor row is kept and every sensor is fully reliable")
     args = ap.parse_args(argv)
     try:
-        from ..fusion.discounting import _q_options
         model = EvaluationModel(hold=None if args.hold == 0 else args.hold, trust=TrustModel(q_by_class=_q_options(args.q)))
         run = load_run(args.run_dir, noise=NoiseModel(), missing="drop" if args.drop_unmatched else "raise", weather=args.weather,
                        sensors=not args.no_sensor_tables)

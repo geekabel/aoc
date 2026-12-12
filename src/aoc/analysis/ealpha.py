@@ -24,6 +24,7 @@ import argparse
 import os
 import sys
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
@@ -178,9 +179,6 @@ def check_ealpha(table: pd.DataFrame, max_rel: float = 0.05) -> list[str]:
 
 def draw(table: pd.DataFrame, path: str, panels: tuple = PANELS) -> None:
     """Figure F4: E[alpha] against the rate, one line per loss (plateau formula), markers for the runs, one panel per class."""
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
 
     plt.rcParams.update({"font.family": "serif", "font.serif": ["STIXGeneral", "DejaVu Serif"], "mathtext.fontset": "stix",
                          "font.size": 8, "axes.labelsize": 8, "xtick.labelsize": 7.5, "ytick.labelsize": 7.5, "legend.fontsize": 7,
@@ -244,11 +242,8 @@ def main(argv=None) -> int:
             table.to_csv(args.table, index=False)
     drawn = False
     if args.out and table["measured"].notna().any():
-        try:
-            draw(table, args.out)
-            drawn = True
-        except ImportError:
-            print("WARNING: matplotlib is not installed, no figure written", file=sys.stderr)
+        draw(table, args.out)
+        drawn = True
     number = lambda value, digits=4: "none" if value is None or (isinstance(value, float) and np.isnan(value)) else ("%%.%df" % digits) % value
     percent = lambda value: "none" if value is None or (isinstance(value, float) and np.isnan(value)) else "%+.1f%%" % (100 * value)
     print("C3 E[ALPHA] CHECK")

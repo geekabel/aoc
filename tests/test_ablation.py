@@ -1,16 +1,19 @@
 """The receiver-side ablations of E4 (aoc.analysis.ablation): the variants, the replay per variant, the paired tables."""
 import pathlib
+import pickle
 import subprocess
 import sys
+from dataclasses import replace as dc_replace
 
 import numpy as np
 import pandas as pd
 import pytest
-from test_gridreplay import write_grid_run
+from test_gridreplay import grid_scenario, write_grid_run
 
 from aoc.analysis import ablation, grid, gridreplay
 from aoc.fusion.alignment import Q_BY_CLASS, Q_DEFAULT
 from aoc.fusion.discounting import TrustModel
+from aoc.io.synthetic import write_run
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -21,7 +24,6 @@ def test_the_variants_change_one_setting_of_the_trust_model():
     assert base == TrustModel(q_by_class=q) and weather is None and base.epsilon == 1.5
     settings, _ = ablation.settings_of("qhalf", q)
     assert set(settings) == {"q_by_class", "q_default"} and TrustModel(**settings).sensor_tables is TrustModel().sensor_tables   # the default tables stay
-    import pickle
     pickle.dumps(settings)                                            # the settings go through a process pool; the model would not
     eps1, _ = ablation.trust_of("eps1", q)
     assert eps1.epsilon == 1.0 and eps1.q_by_class == q
@@ -125,11 +127,8 @@ def test_replay_run_takes_a_trust_model_and_a_weather(tmp_path):
     rain = gridreplay.replay_run(str(folder), holds=(5.0,), warm_up=2.0, events=False, weather="rain")
     assert rain["weather"] == "rain"
     # with a sensor the tables know, the rain thins the rows the sensors give and the metrics move
-    from dataclasses import replace as dc_replace
 
-    from test_gridreplay import grid_scenario
 
-    from aoc.io.synthetic import write_run
     folder2 = tmp_path / "aoc-grid-14" / "parquet"
     folder2.mkdir(parents=True)
     write_run(dc_replace(grid_scenario(0), sensor_name="Radar"), folder2)

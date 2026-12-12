@@ -34,6 +34,7 @@ import os
 import sys
 import time
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
@@ -174,9 +175,6 @@ def redraw(traces_path: str, timeline_path: str, path: str) -> str:
 
 def draw(r: dict, path: str) -> None:
     """Figure F6: the belief of the ego in the hidden pedestrian over time, with V2X and with its own sensors only."""
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
 
     plt.rcParams.update({"font.family": "serif", "font.serif": ["STIXGeneral", "DejaVu Serif"], "mathtext.fontset": "stix",
                          "font.size": 8, "axes.labelsize": 8, "xtick.labelsize": 7.5, "ytick.labelsize": 7.5, "legend.fontsize": 7,
@@ -271,11 +269,8 @@ def main(argv=None) -> int:
         else:
             chosen = next((r for r in results if r["helpers"] == 2 and len(r["traces"])), None) or next((r for r in results if len(r["traces"])), None)
         if chosen is not None:
-            try:
-                draw(chosen, args.figure)
-                print("figure: %s (%s)" % (args.figure, chosen["name"]))
-            except ImportError:
-                print("figure: matplotlib is not installed, nothing drawn")
+            draw(chosen, args.figure)
+            print("figure: %s (%s)" % (args.figure, chosen["name"]))
             if args.timeline:
                 with open(args.timeline, "w") as fh:
                     json.dump(dict(name=chosen["name"], helpers=chosen["helpers"], timeline=chosen["timeline"]), fh, indent=1, default=_plain)

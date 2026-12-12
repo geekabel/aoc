@@ -33,6 +33,9 @@ from typing import Iterator
 
 import numpy as np
 import pandas as pd
+import pyarrow as pa
+import pyarrow.compute as pc
+import pyarrow.parquet as pq
 
 from .noise import NoiseModel, apply_noise
 from .sensors import DEFAULT_TABLES, DEFAULT_WEATHER, SensorTables, apply_detection
@@ -212,9 +215,6 @@ def run_weather(obs: pd.DataFrame, info: dict) -> str | None:
 def _read_receivers(path: str, wanted: list[str]) -> pd.DataFrame:
     """The observations table with the received rows of ``wanted`` only and every sensor row, read one row group at a
     time (a filter on the whole file would hold the whole file in memory first)."""
-    import pyarrow as pa
-    import pyarrow.compute as pc
-    import pyarrow.parquet as pq
     not_received = pc.field("src").is_null() | (pc.field("src") != "v2x")
     keep = not_received | pc.field("rx_station").isin(wanted) if wanted else not_received
     reader = pq.ParquetFile(path)

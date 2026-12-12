@@ -107,12 +107,7 @@ def test_the_command_on_a_small_grid(tmp_path):
     table = pd.read_csv(out)
     assert len(table) == 2 and table["runs"].tolist() == [2, 2] and table["fitted"].all()
     assert len(pd.read_csv(curves)) == 2 * len(qfit.AGES)
-    try:
-        import matplotlib  # noqa: F401
-    except ImportError:
-        assert "not drawn" in proc.stdout
-    else:
-        assert fig.is_file() and fig.stat().st_size > 5000
+    assert fig.is_file() and fig.stat().st_size > 5000
     proc = subprocess.run([sys.executable, "-m", "aoc.analysis.qfit", str(tmp_path), "--jobs", "1", "--seeds", "7"], capture_output=True, text=True)
     assert proc.returncode == 1 and "no exported calibration run" in proc.stdout
     proc = subprocess.run([sys.executable, "-m", "aoc.analysis.qfit", str(tmp_path), "--jobs", "1", "--runs", "0"], capture_output=True, text=True)
