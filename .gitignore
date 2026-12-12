@@ -1,0 +1,52 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+
+# the figures of the papers and the tables behind F3, F4 and F6 are committed since the freeze of E5 (make figures draws
+# them again from the tables of results/ and figures/)
+
+# results written by the theory modules when they are run by hand
+a2_results.json
+a3_results.json
+a4_results.json
+a2_alpha_per_class.png
+
+# LaTeX side files
+*.aux
+*.log
+*.out
+*.toc
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
+# simulation exports: keep them out of git (the samples in tests/data are the exception); the small tables
+# brought back from the workstation live in results/ (see results/README.md)
+results/**/aoc-*/
+results/**/*.parquet
+results/**/*.tgz
+results/**/*.csv.gz
+*.parquet
+*.vec
+*.sca
+*.vci
+
+# editors and system
+.idea/
+.vscode/
+.DS_Store
+
+# built on the workstation (and here, for tests) by netconvert and polyconvert
+artery-ext/vru/vru.net.xml
+artery-ext/vru/vru.poly.xml
+artery-ext/grid/vru.net.xml
+artery-ext/grid/vru.poly.xml
