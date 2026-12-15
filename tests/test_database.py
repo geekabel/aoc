@@ -1,4 +1,4 @@
-"""Tests of the results database (aoc.analysis.database, task D4) on a handmade set of tables."""
+"""Tests of the results database (aoc.analysis.database) on a handmade set of tables."""
 
 import pathlib
 import subprocess

@@ -1,4 +1,4 @@
-"""Tests of the exporter (task A8) on two short runs of the Artery example scenario.
+"""Tests of the exporter on two short runs of the Artery example scenario.
 
 tests/data/run_example_sensors   14 s, the sensors of the Artery example (radars, CAM sensor, see-through sensor)
 tests/data/run_aoc_sensors       14 s, the sensors of artery-ext/config/sensors-aoc.xml (radars only)

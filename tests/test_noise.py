@@ -1,4 +1,4 @@
-"""Tests of the noise model of the replay (task B2)."""
+"""Tests of the noise model of the replay."""
 
 import numpy as np
 import pandas as pd

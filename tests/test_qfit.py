@@ -1,4 +1,4 @@
-"""Tests of the calibration of the motion value q (aoc.analysis.qfit, task D3)."""
+"""Tests of the calibration of the motion value q (aoc.analysis.qfit)."""
 
 import json
 import pathlib

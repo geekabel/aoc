@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-The three sensors of the plan for the occluded-VRU runs (task C5, scenario E1): a camera, a radar and a lidar.
+The three sensors for the occluded-VRU runs: a camera, a radar and a lidar.
 All three are the cone sensor of Artery with a line-of-sight check (the see-through sensor and the CAM
 sensor of Artery are not used): a range, an opening angle, a mounting point. Category "Radar" in the logs,
 so src = radar in the observations table; the name tells them apart.

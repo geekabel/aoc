@@ -1,4 +1,4 @@
-"""Tests of the metrics of a run (task B8)."""
+"""Tests of the metrics of a run."""
 
 import numpy as np
 import pandas as pd

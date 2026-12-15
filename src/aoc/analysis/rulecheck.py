@@ -498,7 +498,7 @@ def format_report(result, against=None, rule=None):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Check the AoC generation rule in an exported run (task E1).")
+    ap = argparse.ArgumentParser(description="Check the AoC generation rule in an exported run.")
     ap.add_argument("run", help="the exported run folder (with parquet/)")
     ap.add_argument("--against", default=None, help="a second run to compare with (the rules of ETSI, say)")
     ap.add_argument("--target", type=float, default=0.9)

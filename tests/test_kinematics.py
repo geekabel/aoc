@@ -1,4 +1,4 @@
-"""Tests of the kinematic fusion (task B7): covariance intersection and the other methods, the fusion of a tick, the
+"""Tests of the kinematic fusion: covariance intersection and the other methods, the fusion of a tick, the
 check of a run.
 """
 

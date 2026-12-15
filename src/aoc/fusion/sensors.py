@@ -372,7 +372,7 @@ def main(argv=None) -> int:
                     " ".join("%.2f" % v for v in model.reliability[weather]),
                 )
             )
-    print("detection values assumed, not fitted; reliability 1 by decision (task C7); seed %d" % tables.seed)
+    print("detection values assumed, not fitted; reliability 1 by decision; seed %d" % tables.seed)
     if args.write:
         tables.to_json(args.write)
         print("written: %s" % args.write)

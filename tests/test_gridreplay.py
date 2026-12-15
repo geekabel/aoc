@@ -1,4 +1,4 @@
-"""Tests of the replay of the grid (aoc.analysis.gridreplay, task D3) and of the pieces it relies on: the evaluation
+"""Tests of the replay of the grid (aoc.analysis.gridreplay) and of the pieces it relies on: the evaluation
 from a start time and one receiver at a time (aoc.analysis.metrics), the loader's receivers filter.
 """
 

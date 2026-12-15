@@ -1,6 +1,5 @@
 /*
- * AoC logger for Artery (task A8 of the AoC plan).
- * Licensed under GPLv2 like Artery.
+ * The AoC logger for Artery. See AocLogger.ned. Licensed under GPLv2 like Artery.
  */
 #ifndef AOC_LOGGER_H_
 #define AOC_LOGGER_H_

@@ -253,7 +253,7 @@ def fuse_states(aligned: Aligned, groups, model: KinematicsModel | None = None) 
 
 
 def with_states(objects: pd.DataFrame, states: FusedStates) -> pd.DataFrame:
-    """Adds the fused state to a table with one row per group (``fused.objects`` of task B6, same order of groups).
+    """Adds the fused state to a table with one row per group (``fused.objects``, same order of groups).
 
     New columns: x, y, vx, vy, sigma_xy (the root of the mean of the two position variances, in m), n_states.
     """

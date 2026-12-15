@@ -1,4 +1,4 @@
-"""Tests of the age check against the law of the note (task C2), on synthetic single links."""
+"""Tests of the age check against the law of the note, on synthetic single links."""
 
 import numpy as np
 import pandas as pd

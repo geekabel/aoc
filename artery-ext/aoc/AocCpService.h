@@ -1,6 +1,6 @@
 /*
- * AocCpService: CpService with the AoC generation rule (task E1 of the AoC plan) and a controlled loss of
- * received CPMs (task C1). Licensed under GPLv2 like Artery.
+ * AocCpService: the collective perception service of Artery with the AoC generation rule and a controlled loss of
+ * the received CPMs. See AocCpService.ned. Licensed under GPLv2 like Artery.
  */
 #ifndef AOC_CP_SERVICE_H_
 #define AOC_CP_SERVICE_H_

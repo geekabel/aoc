@@ -1,4 +1,4 @@
-"""Tests of the sensor models and the weather tables (task C6): the tables, the misses at the replay, the reliability in
+"""Tests of the sensor models and the weather tables: the tables, the misses at the replay, the reliability in
 the discount.
 """
 

@@ -1,4 +1,4 @@
-"""Tests of the occluded-VRU check (task C5) on hand-made runs, and of the scenario files."""
+"""Tests of the occluded-VRU check on hand-made runs, and of the scenario files."""
 
 import json
 import pathlib

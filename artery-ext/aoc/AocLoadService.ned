@@ -1,5 +1,5 @@
 //
-// AocLoadService: a source of channel load (task E2 of the AoC plan). Every station that runs it broadcasts
+// AocLoadService: a source of channel load. Every station that runs it broadcasts
 // packets of a fixed size at a fixed rate, single hop, with the lowest priority (DP3), through the same stack as
 // the CAMs and the CPMs (so the DCC of the station throttles them too). The packets carry nothing and nobody
 // reads them: they stand for the other applications and the other stations that load the channel. With rate = 0

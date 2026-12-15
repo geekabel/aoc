@@ -1,4 +1,4 @@
-"""Tests of the E[alpha] check against the formulas of the note (task C3), on synthetic single links."""
+"""Tests of the E[alpha] check against the formulas of the note, on synthetic single links."""
 
 import numpy as np
 import pandas as pd

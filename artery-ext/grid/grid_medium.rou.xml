@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Written by artery-ext/tools/make_grid_scenario.py. Do not edit by hand. -->
-<!-- Core grid of the plan (task D1), density medium: 450 vehicles per hour on each of the north, east and west approaches,
+<!-- Core grid, density medium: 450 vehicles per hour on each of the north, east and west approaches,
      random arrivals, 60% straight, 20% right, 20% left; the south approach carries the event vehicles only;
      the event of C5 three times (started at 90, 180, 270 s, the pedestrian out of the alley 16.6 s later). -->
 <routes>

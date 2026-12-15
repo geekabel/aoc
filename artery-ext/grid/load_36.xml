@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Written by artery-ext/tools/make_grid_scenario.py. Do not edit by hand. -->
-<!-- Control grid of the plan (task E2): 36 load stations around the junction, on a grid of 80 m, the closest first. -->
+<!-- Control grid: 36 load stations around the junction, on a grid of 80 m, the closest first. -->
 <nodes>
     <rsu id="load_2_2" positionX="260.42" positionY="259.50"/>
     <rsu id="load_2_3" positionX="260.42" positionY="339.50"/>

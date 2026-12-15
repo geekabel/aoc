@@ -15,9 +15,8 @@ def markdown():
         "One row of `observations.parquet` is one object that one vehicle gets at one time, either from its",
         f"own sensors or from a received CPM. Exporter version {EXPORT_VERSION}.",
         "",
-        f"The first {N_PLAN} columns are the ones of the Plan, in the same order. "
-        f"The other {len(OBS_COLUMNS) - N_PLAN}",
-        "were added during task A8.",
+        f"The first {N_PLAN} columns are the ones of the research plan, in the same order. "
+        f"The other {len(OBS_COLUMNS) - N_PLAN} were added by the exporter.",
         "",
         "| No. | Column | Type | Meaning |",
         "| --- | --- | --- | --- |",

@@ -285,7 +285,7 @@ def format_summary(table: pd.DataFrame) -> str:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
-        description="Replay the five ways on the runs of the core grid (task D3) and write the metrics per run."
+        description="Replay the five ways on the runs of the core grid and write the metrics per run."
     )
     ap.add_argument("root", help="the results folder of the grid (holds the run folders aoc-grid-<n>)")
     ap.add_argument(

@@ -43,5 +43,11 @@ checked by `ruff` (`make lint`). On top of them:
 - Lines stay within 120 columns (`ruff format` does it for the code; wrap comments and docstrings by hand).
 - Functions do one thing. A function above about 60 lines or a module above about 500 lines is split.
 - Tests live in `tests/`, one file per module, named after what they check.
+- Shell scripts (`artery-ext/scripts`) follow the [Google Shell Style Guide](https://google.github.io/styleguide/shellguide.html):
+  one short script per task on top of `lib.sh`, a `--help` instead of a long header, `set -u -o pipefail`, functions
+  of a few lines. A script never holds code of another language: the C++, the Python and the XML stay in their own
+  files and the script copies or calls them.
+- C++ in `artery-ext/aoc` follows the style of Artery; the description of a module and its parameters goes in its
+  `.ned` file, as in OMNeT++, and the `.cc` keeps a short header.
 - Nothing from the papers, the theory note, the results or the figures goes into this repository; they live
   in the research folder.

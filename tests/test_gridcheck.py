@@ -1,4 +1,4 @@
-"""Tests of the quality check of the core grid (aoc.analysis.gridcheck, task D2) on handmade runs: the tables of an
+"""Tests of the quality check of the core grid (aoc.analysis.gridcheck) on handmade runs: the tables of an
 exported run written directly, with three events, background cars, a known penetration and CPM rate."""
 
 import json

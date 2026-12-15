@@ -367,8 +367,7 @@ def _read_one(args) -> dict:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
-        description="Fit the motion value q of the reliability curve per class on the calibration runs of the grid "
-        "(task D3)."
+        description="Fit the motion value q of the reliability curve per class on the calibration runs of the grid ."
     )
     ap.add_argument("root", help="the results folder of the grid (holds the run folders aoc-grid-<n>)")
     ap.add_argument("--seeds", default="10,11", help="the seeds of the calibration runs (default 10,11)")

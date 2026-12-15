@@ -1,4 +1,4 @@
-"""Tests of the evidence construction (task B4)."""
+"""Tests of the evidence construction."""
 
 import numpy as np
 import pandas as pd

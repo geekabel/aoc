@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the SUMO input files of the occluded-VRU scenario (task C5, scenario E1 of the plan).
+"""Writes the SUMO input files of the occluded-VRU scenario scenario E1).
 
 The scenario is a four-leg signalized intersection with two lanes per direction and a sidewalk on each
 side, a building at each corner, and a zebra crossing on the south leg, 45 m before the intersection.

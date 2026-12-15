@@ -1,4 +1,4 @@
-"""Tests of the mass functions (task B4)."""
+"""Tests of the mass functions."""
 
 import itertools
 

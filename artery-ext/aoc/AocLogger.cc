@@ -1,16 +1,8 @@
 /*
- * AoC logger for Artery (task A8 of the AoC plan).
- * Licensed under GPLv2 like Artery.
- *
- * The logger is a passive listener at the top of the network:
- *  - "CpmSent" and "CpmReceived" are emitted by artery.envmod.service.CpService
- *  - "CpmDropped" is emitted by AocCpService when it loses a received CPM on purpose (task C1)
- *  - "EnvironmentModel.refresh" is emitted by the global environment model at each SUMO step.
- *    Listeners of a module are called before the listeners of its parent, so the local
- *    environment models of the vehicles are already updated when the logger is called.
- *  - "ChannelLoad" is emitted by the radio of each vehicle.
- * Positions are in the frame of Artery and OMNeT++: x to the east, y to the south, in meters.
- * Headings are in degrees from north, clockwise.
+ * The AoC logger: a passive listener at the top of the network that writes the CPMs sent, received and dropped,
+ * the objects every vehicle perceives and the channel load to CSV files. See AocLogger.ned.
+ * Positions are in the frame of Artery and OMNeT++ (x east, y south, meters); headings in degrees from north,
+ * clockwise. Licensed under GPLv2 like Artery.
  */
 #include "AocLogger.h"
 

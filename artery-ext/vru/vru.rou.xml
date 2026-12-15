@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-The occluded-VRU event (task C5, scenario E1 of the plan). The road is written by make_vru_scenario.py:
+The occluded-VRU event scenario E1). The road is written by make_vru_scenario.py:
 a four-leg signalized intersection C, two lanes per direction, a sidewalk on the right of each edge (lane 0),
 a zebra crossing at S1, 45 m south of C, on the south leg, and an alley for pedestrians that comes out of the
 buildings on the east side, right at the crossing.

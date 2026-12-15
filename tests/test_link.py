@@ -1,4 +1,4 @@
-"""Tests of the single-link check (task C1) on synthetic grids, and of the exporter with dropped CPMs."""
+"""Tests of the single-link check on synthetic grids, and of the exporter with dropped CPMs."""
 
 import json
 import pathlib

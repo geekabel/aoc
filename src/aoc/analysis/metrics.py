@@ -185,7 +185,7 @@ def network_metrics(run: Run) -> dict:
 class EvaluationState:
     """What the evaluation accumulates over the receivers of a run: one collector per way, the counts, the entries of
     the time to confident, the network values. A state can be continued from one receiver to the next, so a run can
-    be loaded one receiver at a time (task D3)."""
+    be loaded one receiver at a time."""
 
     def __init__(self):
         self.collectors = {way: _Collector() for way in WAYS}

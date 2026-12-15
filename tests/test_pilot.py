@@ -1,4 +1,4 @@
-"""Tests of the belief trace (aoc.analysis.trace) and of the pilot command (aoc.analysis.pilot, task C7) on synthetic
+"""Tests of the belief trace (aoc.analysis.trace) and of the pilot command (aoc.analysis.pilot) on synthetic
 runs.
 """
 
