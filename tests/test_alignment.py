@@ -1,4 +1,4 @@
-"""Tests of the time alignment (task B3)."""
+"""Tests of the time alignment."""
 
 import numpy as np
 import pandas as pd

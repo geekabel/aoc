@@ -352,9 +352,9 @@ def format_check(c: dict, design: Design = GRID) -> str:
             "" if design.config == "grid" else " --%s" % design.config.replace("_", "-")
         )  # --control, --control-abl
         lines.append(
-            "to run them: bash d1_grid.sh%s --runs " % option
+            "to run them: bash grid.sh%s --runs " % option
             + compact(c["missing"])
-            + "   (or bash d1_grid.sh%s alone: it runs what is missing)" % option
+            + "   (or bash grid.sh%s alone: it runs what is missing)" % option
         )
     lines.append("grid: %s" % ("complete" if c["complete"] else "incomplete"))
     return "\n".join(lines)
@@ -376,7 +376,7 @@ def compact(numbers: list) -> str:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
-        description="Index and check the exported runs of the core grid (task D1) or of the control grid (task E2)."
+        description="Index and check the exported runs of the core grid or of the control grid."
     )
     ap.add_argument("root", help="the results folder of the grid (holds the run folders aoc-<config>-<n>)")
     ap.add_argument(

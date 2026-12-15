@@ -1,8 +1,5 @@
 /*
- * AocLoadService: a source of channel load (task E2 of the AoC plan). Licensed under GPLv2 like Artery.
- *
- * Packets of a fixed size at a fixed rate, single hop broadcast, DP3, through the same stack as the CAMs and the
- * CPMs. They carry nothing; the receivers count and drop them. See AocLoadService.ned.
+ * AocLoadService: a source of channel load. See AocLoadService.ned. Licensed under GPLv2 like Artery.
  */
 #include "AocLoadService.h"
 

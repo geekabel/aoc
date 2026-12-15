@@ -645,7 +645,7 @@ def write(tables: dict, out: str) -> list[str]:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
-        description="Build the results database of the core grid (task D4) from the tables of D2 and D3."
+        description="Build the results database of the core grid from the tables of D2 and D3."
     )
     ap.add_argument("--results", default="results", help="the results folder with d2/ and d3/ (default: results)")
     ap.add_argument("--out", default=None, help="the output folder (default: <results>/d4)")

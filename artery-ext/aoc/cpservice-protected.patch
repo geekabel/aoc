@@ -10,7 +10,7 @@ index b0c695f..25c5899 100644
 -    void checkTriggeringConditions(const omnetpp::SimTime& T_now);
 -    void sendCpm(const omnetpp::SimTime& T_now);
 +protected:
-+    // protected and virtual for the AoC generation rule (artery-ext/aoc/AocCpService of the AoC plan, task E1)
++    // protected and virtual for the AoC generation rule (artery-ext/aoc/AocCpService)
 +    virtual void checkTriggeringConditions(const omnetpp::SimTime& T_now);
 +    virtual void sendCpm(const omnetpp::SimTime& T_now);
      void captureVdpSnapshot();

@@ -1,6 +1,6 @@
 //
-// AocCpService: the collective perception service of Artery, plus the AoC generation rule (task E1 of the AoC
-// plan) and a controlled loss of received CPMs (task C1).
+// AocCpService: the collective perception service of Artery, plus the AoC generation rule, its fixed-period
+// baseline and a controlled loss of received CPMs.
 //
 // generationRule = "etsi": the service behaves exactly like CpService (the rules of TS 103 324: objectInclusionConfig,
 // minInterval, maxInterval, withDccRestriction as in CpService). "etsi_abs": the same rules, with the position change
@@ -18,7 +18,7 @@
 // exceeds maxPeriod. With deviationFraction > 0 an object also goes in when the receiver's prediction (the last
 // sent position moved at the last sent velocity) is off by that fraction of the tolerance. A CPM is sent only when
 // an object or the sensor information is due, and at least every maxInterval; with emptyCpm = true at every step.
-// With repeatsLoaded > 0 (the ablation of E4) the rule uses repeatsLoaded reports per age limit instead of repeats
+// With repeatsLoaded > 0 (the ablation) the rule uses repeatsLoaded reports per age limit instead of repeats
 // once DCC holds the generation interval at or above loadedInterval: more reports where the channel loses them.
 //
 // generationRule = "fixed": the mechanics of the AoC rule (new object at once, state change at once, an object due when
@@ -43,7 +43,7 @@ simple AocCpService extends CpService
         double tolerance @unit(m) = default(1.5m); // the tolerance eps of the reliability
         double delayEstimate @unit(s) = default(0.1s);  // the delay d the sender assumes between its measurement and the reception
         int repeats = default(1);                  // n: the reports sent while the reliability is above the target
-        // the ablation of E4: on a loaded channel the rule switches to repeatsLoaded reports per age limit once the DCC
+        // the ablation: on a loaded channel the rule switches to repeatsLoaded reports per age limit once the DCC
         // generation interval reaches loadedInterval (0 keeps repeats whatever the channel)
         int repeatsLoaded = default(0);
         double loadedInterval @unit(s) = default(0.25s);

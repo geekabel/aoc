@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the SUMO route files and configurations of the core grid (task D1, experiment E3 of the plan).
+"""Writes the SUMO route files and configurations of the core grid experiment E3).
 
 The road is the one of the occluded-VRU scenario (make_vru_scenario.py): the same intersection, buildings and
 alley. On top of it, this script writes one route file per traffic density, with:
@@ -31,7 +31,7 @@ stable over the run up to 700 (at 800 and above the junction saturates and the q
 draws the arrivals and the speed deviations from its own seed, which the OMNeT++ configuration sets from the
 repetition, so every seed has its own traffic.
 
-The control grid (task E2) uses the same road, events and densities, with the equipped cars drawn in the route
+The control grid uses the same road, events and densities, with the equipped cars drawn in the route
 file: on each approach two flows, ``eq_<leg>`` at the share of the penetration and ``bg_<leg>`` at the rest (the
 sum is the density; the superposition of two Poisson flows is a Poisson flow). The services file of the control
 grid gives the CA and CP services to the ``eq_`` cars and the actors of the events by name, so that a car has V2X
@@ -95,13 +95,13 @@ def route_edges(frm: str, to: str) -> str:
 
 def header(density: str, rate: float, pen: int | None = None) -> str:
     if pen is None:
-        what = (
-            "<!-- Core grid of the plan (task D1), density %s: %.0f vehicles per hour on each of the north, east and "
-            "west approaches," % (density, rate)
+        what = "<!-- Core grid, density %s: %.0f vehicles per hour on each of the north, east and west approaches," % (
+            density,
+            rate,
         )
     else:
         what = (
-            "<!-- Control grid of the plan (task E2), density %s, penetration %d %%: %.0f vehicles per hour on each "
+            "<!-- Control grid, density %s, penetration %d %%: %.0f vehicles per hour on each "
             "of the north, east and west "
             "approaches, %.0f of them with V2X (the flows eq_*) and %.0f without (bg_*),"
             % (density, pen, rate, rate * pen / 100.0, rate * (100 - pen) / 100.0)
@@ -259,7 +259,7 @@ def load_stations_xml(n: int) -> str:
     lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         "<!-- Written by artery-ext/tools/make_grid_scenario.py. Do not edit by hand. -->",
-        "<!-- Control grid of the plan (task E2): %d load stations around the junction, on a grid of %.0f m, the "
+        "<!-- Control grid: %d load stations around the junction, on a grid of %.0f m, the "
         "closest first. -->" % (n, LOAD_SPACING),
         "<nodes>",
     ]

@@ -1,4 +1,4 @@
-"""Tests of the core grid (task D1): the run numbering and the index (aoc.analysis.grid), the scenario files, the
+"""Tests of the core grid: the run numbering and the index (aoc.analysis.grid), the scenario files, the
 configuration, and the receiver sampling of the exporter."""
 
 import configparser
@@ -47,8 +47,8 @@ def test_run_numbers_cover_the_grid_once():
 
 
 def test_the_shell_numbering_agrees_with_the_python_one():
-    """d1_grid.sh --cell computes the run numbers in bash; the formula must be the one of grid.py."""
-    text = (ROOT / "artery-ext" / "tools" / "d1_grid.template.sh").read_text(encoding="utf-8")
+    """grid.sh --cell computes the run numbers in bash; the formula must be the one of grid.py."""
+    text = (ROOT / "artery-ext" / "scripts" / "grid.sh").read_text(encoding="utf-8")
     assert "base=$(( ((d * 4 + p) * 3 + m) * 12 ))" in text and "seq -s ' ' \"$base\" $((base + 11))" in text
     assert "N_RUNS=432" in text
 
@@ -349,10 +349,10 @@ def test_the_script_refuses_bad_arguments(tmp_path, args, message):
     names.
     """
     proc = subprocess.run(
-        ["bash", str(ROOT / "artery-ext" / "scripts" / "d1_grid.sh")] + args,
+        ["bash", str(ROOT / "artery-ext" / "scripts" / "grid.sh")] + args,
         capture_output=True,
         text=True,
-        env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "D1_ROOT": str(tmp_path / "nowhere")},
+        env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "AOC_SIM": str(tmp_path / "nowhere")},
     )
     assert proc.returncode == 2 and message in proc.stdout + proc.stderr, proc.stdout + proc.stderr
     assert not (tmp_path / "nowhere").exists()
@@ -360,25 +360,25 @@ def test_the_script_refuses_bad_arguments(tmp_path, args, message):
 
 def test_the_script_checks_its_options_first(tmp_path):
     proc = subprocess.run(
-        ["bash", str(ROOT / "artery-ext" / "scripts" / "d1_grid.sh"), "--runs", "0"],
+        ["bash", str(ROOT / "artery-ext" / "scripts" / "grid.sh"), "--runs", "0"],
         capture_output=True,
         text=True,
         env={
             "PATH": "/usr/bin:/bin",
             "HOME": str(tmp_path),
-            "D1_ROOT": str(tmp_path / "nowhere"),
-            "D1_RECEIVERS": "eight",
+            "AOC_SIM": str(tmp_path / "nowhere"),
+            "AOC_RECEIVERS": "eight",
         },
     )
-    assert proc.returncode == 2 and "D1_RECEIVERS must be a whole number" in proc.stdout
+    assert proc.returncode == 2 and "AOC_RECEIVERS must be a whole number" in proc.stdout
     proc = subprocess.run(
-        ["bash", str(ROOT / "artery-ext" / "scripts" / "d1_grid.sh"), "--runs", "0"],
+        ["bash", str(ROOT / "artery-ext" / "scripts" / "grid.sh"), "--runs", "0"],
         capture_output=True,
         text=True,
-        env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "D1_ROOT": str(tmp_path / "nowhere")},
+        env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "AOC_SIM": str(tmp_path / "nowhere")},
     )
     assert (
-        proc.returncode == 1 and "does not exist" in proc.stdout and "D1 FAIL" in proc.stdout
+        proc.returncode == 1 and "does not exist" in proc.stdout and "GRID FAIL" in proc.stdout
     )  # the install of A6 is missing
 
 
@@ -524,7 +524,7 @@ def test_the_ablation_design_and_configuration():
     assert general["seed-set"] == "${repetition}" and general["*.traci.launcher.seed"] == "${repetition}"
     ned = (ROOT / "artery-ext" / "aoc" / "AocCpService.ned").read_text(encoding="utf-8")
     assert "int repeatsLoaded = default(0);" in ned and "double loadedInterval @unit(s) = default(0.25s);" in ned
-    script = (ROOT / "artery-ext" / "scripts" / "d1_grid.sh").read_text(encoding="utf-8")
+    script = (ROOT / "artery-ext" / "scripts" / "grid.sh").read_text(encoding="utf-8")
     assert 'DESIGN="control_abl"; CONFIG="control_abl"; N_RUNS=32; N_SEEDS=4' in script
 
 
@@ -566,5 +566,5 @@ def test_the_fixed_period_design_and_configuration():
         'rule == "fixed"' in source
         and "mFixedRule ? (mem.stoppedSent ? mFixedPeriodStopped : mFixedPeriodMoving)" in source
     )
-    script = (ROOT / "artery-ext" / "scripts" / "d1_grid.sh").read_text(encoding="utf-8")
+    script = (ROOT / "artery-ext" / "scripts" / "grid.sh").read_text(encoding="utf-8")
     assert 'DESIGN="control_fixed"; CONFIG="control_fixed"; N_RUNS=48; N_SEEDS=4' in script

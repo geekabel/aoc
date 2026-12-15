@@ -1,4 +1,4 @@
-"""Tests of the association (task B3)."""
+"""Tests of the association."""
 
 import numpy as np
 import pandas as pd

@@ -1,4 +1,4 @@
-"""Tests of the combination (task B6): the rules on tables, the fusion of a group, the check of a run."""
+"""Tests of the combination: the rules on tables, the fusion of a group, the check of a run."""
 
 import itertools
 

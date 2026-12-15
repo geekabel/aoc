@@ -1,4 +1,4 @@
-"""Tests of the check of the AoC generation rule (aoc.analysis.rulecheck, task E1): the curve and the periods against
+"""Tests of the check of the AoC generation rule (aoc.analysis.rulecheck): the curve and the periods against
 the theory module, the three tables on a handmade run, the command.
 """
 

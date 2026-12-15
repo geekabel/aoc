@@ -1,39 +1,7 @@
 /*
- * AocCpService: CpService with the AoC generation rule (task E1 of the AoC plan) and a controlled loss of
- * received CPMs (task C1). Licensed under GPLv2 like Artery.
- *
- * The AoC generation rule (generationRule = "aoc"). The receiver of a report predicts the object forward
- * from the report; the reliability of that prediction is alpha(age) of the theory note, with the motion
- * value q of the object's class and the position and speed errors of the sender. The rule of the note
- * (Step 4, eq. "rule") sends each object with the period T = (age limit - delay) / n, where the age limit
- * is the age at which alpha falls to the target: the reliability at the receivers then stays above the
- * target unless n reports in a row are lost. Here the rule is applied at every generation step of the
- * service: an object is included in the CPM of this step when its report would be older than T at the next
- * evaluation (one update interval away; one generation interval, the DCC interval, once a CPM goes out at this
- * step). The curve is the one of the report the receiver holds (the class and the state sent). A newly seen
- * object is included at once, and so is an object that changed state (stopped, moving) since its last report. A
- * stopped object (speed below stoppedSpeed) takes the curve of a parked vehicle. The period never exceeds maxPeriod: a receiver
- * forgets an object after its memory hold (5 s in the evaluation of the plan), whatever the curve says. With
- * deviationFraction > 0 the sender also
- * includes an object when the receiver's prediction (the last sent position moved at the last sent
- * velocity) is off by that fraction of the tolerance: what the sender knows and the age alone does not say.
- * A CPM is sent only when an object is due or the sensor information is due, and at least every
- * maxInterval (with emptyCpm = true, at every generation step, like CpService).
- *
- * With generationRule = "etsi" the service behaves exactly like CpService (the rules of TS 103 324). With
- * "etsi_abs" it applies the same rules, except that the position change of an object (rule 2b, 4 m) is taken on its
- * absolute position (CpService takes it on the position relative to the sender, so a sender that moves sends every
- * stopped object it sees at every step), and that a CPM goes out only when something is due (emptyCpm as above;
- * the standard allows a generation event to produce no CPM). The control grid compares the AoC rule with both.
- *
- * With generationRule = "fixed" the service runs the mechanics of the AoC rule (new object at once, state change at
- * once, an object due when its report would be older than its period at the next evaluation) with a period that does
- * not come from a curve: fixedPeriodMoving for a moving object, fixedPeriodStopped for a stopped one. It is the
- * baseline that separates what the class brings from what the motion state brings.
- *
- * The loss (dropProbability) is drawn per received CPM, independently, with the random number generator of
- * the module: the same seed set gives the same drops. A dropped CPM never reaches the service, so the
- * receiver behaves exactly as if the radio had lost it. The signal CpmDropped tells the logger.
+ * AocCpService: the collective perception service of Artery with the generation rules etsi, etsi_abs, aoc and fixed,
+ * and a controlled loss of the received CPMs. The rules and the parameters are described in AocCpService.ned.
+ * Licensed under GPLv2 like Artery.
  */
 #include "AocCpService.h"
 
@@ -103,7 +71,7 @@ double AocCpService::period(const Curve& c, double target, double eps, double de
 
 int AocCpService::repeatsNow()
 {
-    // the ablation of E4: more reports per age limit once DCC holds the generation interval at or above loadedInterval
+    // the ablation: more reports per age limit once DCC holds the generation interval at or above loadedInterval
     ++mRuleEvaluations;
     if (mRepeatsLoaded > 0 && mGenStep >= mLoadedInterval) {
         ++mLoadedEvaluations;

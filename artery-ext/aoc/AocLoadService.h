@@ -1,5 +1,5 @@
 /*
- * AocLoadService: a source of channel load (task E2 of the AoC plan). Licensed under GPLv2 like Artery.
+ * AocLoadService: a source of channel load. See AocLoadService.ned. Licensed under GPLv2 like Artery.
  */
 #ifndef AOC_LOAD_SERVICE_H_
 #define AOC_LOAD_SERVICE_H_

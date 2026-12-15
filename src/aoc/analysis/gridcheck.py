@@ -574,7 +574,7 @@ def parse_numbers(text: str) -> list[int]:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
-        description="Check the exported runs of the core grid (task D2): the facts of each run against its cell, the "
+        description="Check the exported runs of the core grid: the facts of each run against its cell, the "
         "three events."
     )
     ap.add_argument("root", help="the results folder of the grid (holds the run folders aoc-grid-<n>)")

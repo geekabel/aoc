@@ -718,7 +718,7 @@ def analyse(
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
-        description="Analyse the control grid (task E3): H4 per pair of rules and the points of figure F9."
+        description="Analyse the control grid: H4 per pair of rules and the points of figure F9."
     )
     ap.add_argument("root", help="the results folder of the control grid (holds the run folders aoc-control-<n>)")
     ap.add_argument(

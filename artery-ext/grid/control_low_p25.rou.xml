@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Written by artery-ext/tools/make_grid_scenario.py. Do not edit by hand. -->
-<!-- Control grid of the plan (task E2), density low, penetration 25 %: 250 vehicles per hour on each of the north, east and west approaches, 62 of them with V2X (the flows eq_*) and 188 without (bg_*),
+<!-- Control grid, density low, penetration 25 %: 250 vehicles per hour on each of the north, east and west approaches, 62 of them with V2X (the flows eq_*) and 188 without (bg_*),
      random arrivals, 60% straight, 20% right, 20% left; the south approach carries the event vehicles only;
      the event of C5 three times (started at 90, 180, 270 s, the pedestrian out of the alley 16.6 s later). -->
 <routes>

@@ -1,4 +1,4 @@
-"""Tests of the discount (task B5): the discounting operations, the reliability of each object, the three laws, the
+"""Tests of the discount: the discounting operations, the reliability of each object, the three laws, the
 check of a run.
 """
 

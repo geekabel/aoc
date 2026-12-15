@@ -6,7 +6,7 @@
 //  cpm_tx.csv   one row per CPM sent
 //  cpm_obj.csv  one row per perceived object of each CPM sent
 //  cpm_rx.csv   one row per CPM received
-//  cpm_drop.csv one row per CPM dropped on purpose by AocCpService (task C1)
+//  cpm_drop.csv one row per CPM dropped on purpose by AocCpService
 //  cbr.csv      channel load measured by each vehicle
 //  nodes.csv    vehicles with a middleware: module, SUMO id, station id
 //  run.csv      configuration name, run number, seed set
@@ -24,5 +24,5 @@ simple AocLogger
         bool logLocal = default(true);
         bool logChannelLoad = default(true);
         string label = default("");         // free text, not read by the code: a place to hang an iteration variable
-                                            // of the configuration so that it is recorded in run.csv (task D1: the message config)
+                                            // of the configuration so that it is recorded in run.csv (the message config of the grid)
 }

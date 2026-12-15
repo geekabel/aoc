@@ -1,4 +1,4 @@
-"""Tests of the figures of the core grid (aoc.analysis.gridfigures, task D5): drawn from the handmade tables of the
+"""Tests of the figures of the core grid (aoc.analysis.gridfigures): drawn from the handmade tables of the
 database test, and from the real tables when they are there."""
 
 import numpy as np

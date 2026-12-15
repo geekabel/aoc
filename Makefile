@@ -1,14 +1,13 @@
 # Age of Confidence. Run "make help" for the list of commands.
 PYTHON ?= python
 
-.PHONY: help install test lint check scripts schema clean
+.PHONY: help install test lint check schema clean
 
 help:
 	@echo "make install   install the package with the tools for tests"
 	@echo "make check     style check, then tests"
 	@echo "make test      tests only"
 	@echo "make lint      style check only"
-	@echo "make scripts   build the workstation scripts of artery-ext/scripts"
 	@echo "make schema    write docs/observations_schema.md"
 	@echo "make clean     remove caches"
 
@@ -22,9 +21,6 @@ lint:
 	$(PYTHON) -m ruff check .
 
 check: lint test
-
-scripts:
-	$(PYTHON) artery-ext/tools/build_scripts.py
 
 schema:
 	$(PYTHON) -m aoc.io.schema > docs/observations_schema.md

@@ -1,4 +1,4 @@
-"""The analysis of the control grid (task E3): the pairs by seed, the conditions, the verdicts of H4, the frontier and
+"""The analysis of the control grid: the pairs by seed, the conditions, the verdicts of H4, the frontier and
 the cache.
 """
 

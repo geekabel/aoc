@@ -5,8 +5,7 @@
 One row of `observations.parquet` is one object that one vehicle gets at one time, either from its
 own sensors or from a received CPM. Exporter version 1.3.
 
-The first 27 columns are the ones of the Plan, in the same order. The other 6
-were added during task A8.
+The first 27 columns are the ones of the research plan, in the same order. The other 6 were added by the exporter.
 
 | No. | Column | Type | Meaning |
 | --- | --- | --- | --- |

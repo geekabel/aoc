@@ -1,4 +1,4 @@
-"""Tests of the replay loader (task B2)."""
+"""Tests of the replay loader."""
 
 import numpy as np
 import pandas as pd

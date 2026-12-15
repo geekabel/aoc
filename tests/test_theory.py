@@ -1,4 +1,4 @@
-"""Tests of the theory package (tasks A2 to A4).
+"""Tests of the theory package.
 
 The reference numbers are the ones printed in the theory note (theory/note), Tables II and III.
 If a test of this file fails after a change, the note no longer agrees with the code.

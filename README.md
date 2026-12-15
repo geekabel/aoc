@@ -56,6 +56,7 @@ Each command takes the folder of an exported run or of a results folder. `COMMAN
 | `aoc-grid-figures [--results DIR]` | Draws the figures of the core grid from the database |
 | `aoc-rulecheck RUN [--against OTHER]` | Checks the AoC generation rule in an exported run |
 | `aoc-control ROOT [--jobs N]` | Analyses the control grid: metrics per run, paired rules, verdicts |
+| `aoc-run-summary RUN` | Sums up one exported run (or the load levels of the control grid with `--load-levels`) |
 | `aoc-bytes-by-state ROOT` | Splits the CPM bytes of the control runs by header, stopped and moving objects |
 | `aoc-ablate ROOT --out DIR` | The receiver-side ablations on the core grid (hours) |
 

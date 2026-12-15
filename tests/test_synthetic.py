@@ -1,4 +1,4 @@
-"""Tests of the pipeline v1 on synthetic streams (task B9): streams whose right answer is known."""
+"""Tests of the pipeline v1 on synthetic streams: streams whose right answer is known."""
 
 import numpy as np
 import pandas as pd
@@ -208,7 +208,7 @@ def test_relay_gives_the_formulas_of_the_note():
 
 
 def test_age_law_of_the_note_on_a_lossy_stream():
-    """Periodic messages with loss: the mean age of the newest known report follows the law of task A3."""
+    """Periodic messages with loss: the mean age of the newest known report follows the law."""
     period, loss, delay = 0.5, 0.3, 0.2
     run = make_run(
         lossy(duration=150.0, cpm_period=period, loss=loss, delay=delay)

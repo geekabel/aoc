@@ -45,6 +45,7 @@ aoc-grid-figures = "aoc.analysis.gridfigures:main"
 aoc-rulecheck = "aoc.analysis.rulecheck:main"
 aoc-bytes-by-state = "aoc.analysis.bytestate:main"
 aoc-control = "aoc.analysis.control:main"
+aoc-run-summary = "aoc.analysis.runsummary:main"
 aoc-ablate = "aoc.analysis.ablation:main"
 
 [tool.setuptools.packages.find]
