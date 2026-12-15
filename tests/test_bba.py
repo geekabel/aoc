@@ -1,4 +1,5 @@
 """Tests of the evidence construction (task B4)."""
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -20,7 +21,12 @@ def table(**columns):
     n = len(next(iter(columns.values())))
     base = {"meas_src": ["radar"] * n, "class": ["passenger_car"] * n}
     base.update(columns)
-    return pd.DataFrame({name: pd.Series(values, dtype=object if name in ("meas_src", "class") else float) for name, values in base.items()})
+    return pd.DataFrame(
+        {
+            name: pd.Series(values, dtype=object if name in ("meas_src", "class") else float)
+            for name, values in base.items()
+        }
+    )
 
 
 # ----------------------------------------------------------------------------
@@ -29,11 +35,11 @@ def table(**columns):
 def test_existence_mass_of_a_reported_object():
     evidence = build_evidence(table(meas_src=["radar", "cam_msg"]))
     assert len(evidence) == 2 and evidence.exist_score.tolist() == [0.99, 0.99]
-    assert np.allclose(evidence.existence, [[0.0, 0.99, 0.0, 0.01]] * 2)           # columns: empty, {E}, {notE}, {E, notE}
+    assert np.allclose(evidence.existence, [[0.0, 0.99, 0.0, 0.01]] * 2)  # columns: empty, {E}, {notE}, {E, notE}
     assert belief.belief(EXISTENCE, evidence.existence, "E").tolist() == pytest.approx([0.99, 0.99])
     assert belief.pignistic(EXISTENCE, evidence.existence)[0] == pytest.approx([0.995, 0.005])
     assert belief.plausibility(EXISTENCE, evidence.existence, "E").tolist() == pytest.approx([1.0, 1.0])
-    assert (evidence.existence[:, EXISTENCE.index("notE")] == 0.0).all()           # a report never speaks against the object
+    assert (evidence.existence[:, EXISTENCE.index("notE")] == 0.0).all()  # a report never speaks against the object
 
 
 def test_score_by_origin_of_the_measurement():
@@ -81,8 +87,12 @@ def test_class_confidence_and_own_table():
 
 
 def test_bad_models_are_refused():
-    for bad in (dict(existence_default=1.5), dict(class_confidence=-0.1), dict(existence_score={"radar": float("nan")}),
-                dict(class_of_label={"passenger_car": "vehicle"})):
+    for bad in (
+        dict(existence_default=1.5),
+        dict(class_confidence=-0.1),
+        dict(existence_score={"radar": float("nan")}),
+        dict(class_of_label={"passenger_car": "vehicle"}),
+    ):
         with pytest.raises(ValueError):
             EvidenceModel(**bad)
 
@@ -102,7 +112,7 @@ def test_evidence_of_every_object_of_a_tick(run):
         evidence = build_evidence(aligned.objects)
         assert len(evidence) == len(aligned)
         assert belief.is_valid(EXISTENCE, evidence.existence).all() and belief.is_valid(CLASS, evidence.classes).all()
-        assert (evidence.class_element == "car").all()                 # the sample run has passenger cars only
+        assert (evidence.class_element == "car").all()  # the sample run has passenger cars only
         seen += len(evidence)
     assert seen > 100
 

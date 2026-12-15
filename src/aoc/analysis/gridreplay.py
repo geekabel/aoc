@@ -1,4 +1,5 @@
 """Replay of the five ways on every run of the core grid, one receiver at a time, from the warm-up on."""
+
 from __future__ import annotations
 
 import argparse
@@ -24,8 +25,8 @@ from aoc.fusion.replay import load_run
 
 WARM_UP = 60.0
 DEFAULT_HOLDS = (5.0,)
-EVENT_WAYS = ("B0", "B1", "B3", "B4")               # B2 is not a belief
-MARGIN = 1.0                                        # s around the gap in the event traces
+EVENT_WAYS = ("B0", "B1", "B3", "B4")  # B2 is not a belief
+MARGIN = 1.0  # s around the gap in the event traces
 
 
 def receivers_of(info: dict, option: str, folder: str | None = None) -> list[str]:
@@ -58,8 +59,11 @@ def event_rows(run, ego: str, ped: str, model: EvaluationModel) -> list[dict]:
     """The belief of the ego in its pedestrian around the occlusion, per way: the mean, the lowest and the last value
     with V2X during the gap, the last value with the own sensors only, the CPM rows received in the gap."""
     obs = run.obs
-    mine = obs[(obs["rx_station"] == ego).to_numpy(dtype=bool, na_value=False) & (obs["gt_match_id"] == ped).to_numpy(dtype=bool, na_value=False)
-               & (obs["src"] != "v2x").to_numpy(dtype=bool, na_value=False)]
+    mine = obs[
+        (obs["rx_station"] == ego).to_numpy(dtype=bool, na_value=False)
+        & (obs["gt_match_id"] == ped).to_numpy(dtype=bool, na_value=False)
+        & (obs["src"] != "v2x").to_numpy(dtype=bool, na_value=False)
+    ]
     times = np.unique(mine["t_sim"].to_numpy(dtype=float))
     gap = first_gap(times, MIN_GAP) if times.size else None
     base = dict(ego=ego, ped=ped, ego_sees=bool(times.size), lost=None, seen_again=None, gap=None, occlusion=False)
@@ -73,23 +77,40 @@ def event_rows(run, ego: str, ped: str, model: EvaluationModel) -> list[dict]:
     for way in EVENT_WAYS:
         v2x = inside[(inside["view"] == "with V2X") & (inside["way"] == way)]
         own = inside[(inside["view"] == "own sensors") & (inside["way"] == way)]
-        rows.append(dict(base, way=way,
-                         v2x_gap_mean=round(float(v2x["bel"].mean()), 4) if len(v2x) and v2x["bel"].notna().any() else None,
-                         v2x_gap_min=round(float(v2x["bel"].min()), 4) if len(v2x) and v2x["bel"].notna().any() else None,
-                         v2x_gap_end=_last(v2x["bel"]), own_gap_end=_last(own["bel"]),
-                         own_gap_min=round(float(own["bel"].min()), 4) if len(own) and own["bel"].notna().any() else None,
-                         cpm_rows_in_gap=int(v2x["n_new"].sum()) if len(v2x) else 0,
-                         groups_max=int(v2x["groups"].max()) if len(v2x) else 0))
+        rows.append(
+            dict(
+                base,
+                way=way,
+                v2x_gap_mean=round(float(v2x["bel"].mean()), 4) if len(v2x) and v2x["bel"].notna().any() else None,
+                v2x_gap_min=round(float(v2x["bel"].min()), 4) if len(v2x) and v2x["bel"].notna().any() else None,
+                v2x_gap_end=_last(v2x["bel"]),
+                own_gap_end=_last(own["bel"]),
+                own_gap_min=round(float(own["bel"].min()), 4) if len(own) and own["bel"].notna().any() else None,
+                cpm_rows_in_gap=int(v2x["n_new"].sum()) if len(v2x) else 0,
+                groups_max=int(v2x["groups"].max()) if len(v2x) else 0,
+            )
+        )
     return rows
 
 
-def replay_run(folder: str, holds=DEFAULT_HOLDS, q_by_class: dict | None = None, receivers: str = "all", warm_up: float = WARM_UP,
-               events: bool = True, trust: TrustModel | None = None, weather: str | None = None) -> dict:
-    """Replays one exported run for the given holds: the metrics per way and hold, the reliability diagrams, the events. ``trust``
-    replaces the trust model built from ``q_by_class`` (the ablations of E4), ``weather`` the weather of the sensor tables (None: the
-    one of the run, else clear)."""
+def replay_run(
+    folder: str,
+    holds=DEFAULT_HOLDS,
+    q_by_class: dict | None = None,
+    receivers: str = "all",
+    warm_up: float = WARM_UP,
+    events: bool = True,
+    trust: TrustModel | None = None,
+    weather: str | None = None,
+) -> dict:
+    """Replays one exported run for the given holds: the metrics per way and hold, the reliability diagrams, the events.
+    ``trust`` replaces the trust model built from ``q_by_class`` (the ablations of E4), ``weather`` the weather of
+    the sensor tables (None: the one of the run, else clear).
+    """
     folder = os.fspath(folder)
-    if not os.path.isfile(os.path.join(folder, "export_summary.json")) and os.path.isfile(os.path.join(folder, "parquet", "export_summary.json")):
+    if not os.path.isfile(os.path.join(folder, "export_summary.json")) and os.path.isfile(
+        os.path.join(folder, "parquet", "export_summary.json")
+    ):
         folder = os.path.join(folder, "parquet")
     with open(os.path.join(folder, "export_summary.json"), encoding="utf-8") as fh:
         info = json.load(fh)
@@ -118,9 +139,23 @@ def replay_run(folder: str, holds=DEFAULT_HOLDS, q_by_class: dict | None = None,
                     row.update(event=int(k) if k.isdigit() else 0)
                     event_table.append(row)
     seconds = time.perf_counter() - start
-    out = dict(run=number, run_id=run_id, folder=folder, **{k: cell.get(k) for k in ("density", "pen", "msg", "seed", "kind")},
-               receivers=chosen, holds=list(holds), warm_up=warm_up, q_by_class=dict(trust.q_by_class), epsilon=trust.epsilon,
-               weather=weather, seconds=round(seconds, 1), notes=notes, metrics=[], bins=[], events=event_table)
+    out = dict(
+        run=number,
+        run_id=run_id,
+        folder=folder,
+        **{k: cell.get(k) for k in ("density", "pen", "msg", "seed", "kind")},
+        receivers=chosen,
+        holds=list(holds),
+        warm_up=warm_up,
+        q_by_class=dict(trust.q_by_class),
+        epsilon=trust.epsilon,
+        weather=weather,
+        seconds=round(seconds, 1),
+        notes=notes,
+        metrics=[],
+        bins=[],
+        events=event_table,
+    )
     for h in holds:
         rows = states[h].rows(run_id, models[h])
         out["metrics"].extend(rows.to_dict(orient="records"))
@@ -147,10 +182,14 @@ def _clean(value):
 
 def _work(args) -> dict:
     folder, path, holds, q_by_class, receivers, warm_up, events = args[:7]
-    variant = args[7] if len(args) > 7 else {}                     # the ablations of E4: the settings of the trust model, the weather
+    variant = args[7] if len(args) > 7 else {}  # the ablations of E4: the settings of the trust model, the weather
     try:
-        trust = TrustModel(**variant["trust"]) if variant.get("trust") else None     # built here: the model does not travel through a pool
-        out = replay_run(folder, holds, q_by_class, receivers, warm_up, events, trust=trust, weather=variant.get("weather"))
+        trust = (
+            TrustModel(**variant["trust"]) if variant.get("trust") else None
+        )  # built here: the model does not travel through a pool
+        out = replay_run(
+            folder, holds, q_by_class, receivers, warm_up, events, trust=trust, weather=variant.get("weather")
+        )
     except Exception as exc:
         return dict(run=run_number_of(folder), folder=folder, error="%s: %s" % (type(exc).__name__, exc))
     tmp = path + ".part"
@@ -177,7 +216,9 @@ def result_path(out_dir: str, number: int, holds) -> str:
 
 
 def aggregate(out_dir: str) -> dict:
-    """Reads every result file of the folder: the tables of metrics, reliability diagrams and events, with the cell of each run."""
+    """Reads every result file of the folder: the tables of metrics, reliability diagrams and events, with the cell of
+    each run.
+    """
     metrics, bins, events = [], [], []
     for name in sorted(os.listdir(out_dir)) if os.path.isdir(out_dir) else []:
         if not (name.startswith("run-") and name.endswith(".json")):
@@ -200,19 +241,36 @@ def summary_table(metrics: pd.DataFrame, hold: float = 5.0, kind: str = "evaluat
     m = metrics[(metrics["hold"] == hold) & (metrics["kind"] == kind)]
     if m.empty:
         return pd.DataFrame()
-    g = m.groupby(["msg", "pen", "way"], sort=False).agg(runs=("run", "nunique"), ece=("calibration_error", "mean"), brier=("brier", "mean"),
-                                                        awareness=("awareness_ratio", "mean"), stale=("stale_rate", "mean"),
-                                                        rmse=("rmse", "mean")).reset_index()
-    order = {m_: i for i, m_ in enumerate(grid.MESSAGES)}, {p: i for i, p in enumerate(grid.PENETRATIONS)}, {w: i for i, w in enumerate(WAYS)}
-    g["_o"] = [(order[0].get(a, 9), order[1].get(b, 9), order[2].get(c, 9)) for a, b, c in zip(g["msg"], g["pen"], g["way"])]
+    g = (
+        m.groupby(["msg", "pen", "way"], sort=False)
+        .agg(
+            runs=("run", "nunique"),
+            ece=("calibration_error", "mean"),
+            brier=("brier", "mean"),
+            awareness=("awareness_ratio", "mean"),
+            stale=("stale_rate", "mean"),
+            rmse=("rmse", "mean"),
+        )
+        .reset_index()
+    )
+    order = (
+        {m_: i for i, m_ in enumerate(grid.MESSAGES)},
+        {p: i for i, p in enumerate(grid.PENETRATIONS)},
+        {w: i for i, w in enumerate(WAYS)},
+    )
+    g["_o"] = [
+        (order[0].get(a, 9), order[1].get(b, 9), order[2].get(c, 9)) for a, b, c in zip(g["msg"], g["pen"], g["way"])
+    ]
     return g.sort_values("_o").drop(columns="_o").reset_index(drop=True)
 
 
 def format_summary(table: pd.DataFrame) -> str:
     if table.empty:
         return "no evaluation run replayed yet"
-    lines = ["%-5s %4s %5s | %s" % ("msg", "pen", "runs", "  ".join("%-18s" % w for w in WAYS)),
-             "calibration error of the belief (mean over the evaluation runs), Brier score in brackets"]
+    lines = [
+        "%-5s %4s %5s | %s" % ("msg", "pen", "runs", "  ".join("%-18s" % w for w in WAYS)),
+        "calibration error of the belief (mean over the evaluation runs), Brier score in brackets",
+    ]
     for (msg, pen), part in table.groupby(["msg", "pen"], sort=False):
         by = part.set_index("way")
         cells = []
@@ -226,20 +284,50 @@ def format_summary(table: pd.DataFrame) -> str:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Replay the five ways on the runs of the core grid (task D3) and write the metrics per run.")
+    ap = argparse.ArgumentParser(
+        description="Replay the five ways on the runs of the core grid (task D3) and write the metrics per run."
+    )
     ap.add_argument("root", help="the results folder of the grid (holds the run folders aoc-grid-<n>)")
-    ap.add_argument("--out", required=True, help="the folder of the results: one JSON file per run, then the CSV tables")
-    ap.add_argument("--holds", default="5", help="the holds in s, comma-separated (default 5; the check of the plan: 2,10)")
-    ap.add_argument("--q", action="append", default=[], metavar="CLASS=VALUE", help="motion value of the reliability curve for one class (from aoc-fit-q)")
-    ap.add_argument("--q-from", default=None, metavar="QFIT_CSV", help="read the fitted motion values from the table written by aoc-fit-q --out")
-    ap.add_argument("--runs", default=None, help="only these run numbers, for example 0-11,36 (default: every exported run)")
-    ap.add_argument("--receivers", default="all",
-                    help="the receivers replayed per run: all (the actors and the drawn cars, default), egos, or a number N of drawn cars "
-                         "(in name order) beside the egos")
-    ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2), help="runs replayed in parallel (default: half the CPUs)")
+    ap.add_argument(
+        "--out", required=True, help="the folder of the results: one JSON file per run, then the CSV tables"
+    )
+    ap.add_argument(
+        "--holds", default="5", help="the holds in s, comma-separated (default 5; the check of the plan: 2,10)"
+    )
+    ap.add_argument(
+        "--q",
+        action="append",
+        default=[],
+        metavar="CLASS=VALUE",
+        help="motion value of the reliability curve for one class (from aoc-fit-q)",
+    )
+    ap.add_argument(
+        "--q-from",
+        default=None,
+        metavar="QFIT_CSV",
+        help="read the fitted motion values from the table written by aoc-fit-q --out",
+    )
+    ap.add_argument(
+        "--runs", default=None, help="only these run numbers, for example 0-11,36 (default: every exported run)"
+    )
+    ap.add_argument(
+        "--receivers",
+        default="all",
+        help="the receivers replayed per run: all (the actors and the drawn cars, default), egos, or a number N of "
+        "drawn cars "
+        "(in name order) beside the egos",
+    )
+    ap.add_argument(
+        "--jobs",
+        type=int,
+        default=max(1, (os.cpu_count() or 2) // 2),
+        help="runs replayed in parallel (default: half the CPUs)",
+    )
     ap.add_argument("--warmup", type=float, default=WARM_UP, help="nothing is counted before this time (default 60 s)")
     ap.add_argument("--no-events", action="store_true", help="do not trace the belief of the egos in their pedestrian")
-    ap.add_argument("--aggregate", action="store_true", help="only read the result files of --out and write the CSV tables")
+    ap.add_argument(
+        "--aggregate", action="store_true", help="only read the result files of --out and write the CSV tables"
+    )
     args = ap.parse_args(argv)
     holds = tuple(float(h) for h in args.holds.split(",") if h.strip())
     if not holds or any(h <= 0 for h in holds):
@@ -249,7 +337,11 @@ def main(argv=None) -> int:
         pairs = list(args.q)
         if args.q_from:
             fitted = pd.read_csv(args.q_from)
-            fitted = fitted[fitted["fitted"].astype(bool) & fitted["q_fitted"].notna()] if "fitted" in fitted.columns else fitted
+            fitted = (
+                fitted[fitted["fitted"].astype(bool) & fitted["q_fitted"].notna()]
+                if "fitted" in fitted.columns
+                else fitted
+            )
             pairs = ["%s=%r" % (r.cls, float(r.q_fitted)) for r in fitted.itertuples()] + pairs
         q_by_class = _q_options(pairs) if pairs else None
     except (ValueError, FileNotFoundError, KeyError) as exc:
@@ -265,12 +357,25 @@ def main(argv=None) -> int:
         if not found:
             print("no exported run under %s" % args.root)
             return 1
-        todo = [(f, result_path(args.out, n, holds), holds, q_by_class, args.receivers, args.warmup, not args.no_events)
-                for n, f in found if not os.path.isfile(result_path(args.out, n, holds))]
+        todo = [
+            (f, result_path(args.out, n, holds), holds, q_by_class, args.receivers, args.warmup, not args.no_events)
+            for n, f in found
+            if not os.path.isfile(result_path(args.out, n, holds))
+        ]
         changed = {k: v for k, v in (q_by_class or {}).items() if Q_BY_CLASS.get(k) != v}
-        print("runs: %d found, %d done before, %d to replay with %d job(s); holds %s; receivers %s; q %s" % (
-            len(found), len(found) - len(todo), len(todo), args.jobs, ", ".join("%g s" % h for h in holds), args.receivers,
-            "fitted: " + ", ".join("%s %.4g" % kv for kv in sorted(changed.items())) if changed else "of the note"), flush=True)
+        print(
+            "runs: %d found, %d done before, %d to replay with %d job(s); holds %s; receivers %s; q %s"
+            % (
+                len(found),
+                len(found) - len(todo),
+                len(todo),
+                args.jobs,
+                ", ".join("%g s" % h for h in holds),
+                args.receivers,
+                "fitted: " + ", ".join("%s %.4g" % kv for kv in sorted(changed.items())) if changed else "of the note",
+            ),
+            flush=True,
+        )
         results = None
         if args.jobs > 1 and todo:
             try:
@@ -278,15 +383,22 @@ def main(argv=None) -> int:
                     results = []
                     for r in pool.map(_work, todo):
                         results.append(r)
-                        print("  run %s: %s" % (r["run"], ("error: " + r["error"]) if r["error"] else "%.0f s" % r["seconds"]), flush=True)
+                        print(
+                            "  run %s: %s"
+                            % (r["run"], ("error: " + r["error"]) if r["error"] else "%.0f s" % r["seconds"]),
+                            flush=True,
+                        )
             except (OSError, PermissionError) as exc:
                 print("parallel replay not possible (%s); one run at a time" % exc, flush=True)
         if results is None:
             results = []
-            for w in [w for w in todo if not os.path.isfile(w[1])]:      # the runs the pool wrote before it failed are kept
+            for w in [w for w in todo if not os.path.isfile(w[1])]:  # the runs the pool wrote before it failed are kept
                 r = _work(w)
                 results.append(r)
-                print("  run %s: %s" % (r["run"], ("error: " + r["error"]) if r["error"] else "%.0f s" % r["seconds"]), flush=True)
+                print(
+                    "  run %s: %s" % (r["run"], ("error: " + r["error"]) if r["error"] else "%.0f s" % r["seconds"]),
+                    flush=True,
+                )
         failed = [r for r in results if r["error"]]
         missing = [n for n, _ in found if not os.path.isfile(result_path(args.out, n, holds))]
     else:

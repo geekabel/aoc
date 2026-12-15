@@ -1,4 +1,5 @@
 """The single-link runs: read the grid of runs and check each one against its period and its loss."""
+
 from __future__ import annotations
 
 import argparse
@@ -21,7 +22,7 @@ def parse_time(text) -> float | None:
     for unit, factor in (("ms", 1e-3), ("us", 1e-6), ("s", 1.0)):
         if text.endswith(unit):
             try:
-                return float(text[:-len(unit)]) * factor
+                return float(text[: -len(unit)]) * factor
             except ValueError:
                 return None
     try:
@@ -46,8 +47,14 @@ def read_link_run(folder: str | os.PathLike) -> dict:
     with open(os.path.join(folder, "export_summary.json"), encoding="utf-8") as fh:
         info = json.load(fh)
     variables = info.get("variables") or {}
-    out = dict(folder=folder, run_id=info.get("run_id", ""), config=info.get("config", ""), seed=info.get("seed"),
-               T=parse_time(variables.get("T")), p=None if variables.get("p") is None else float(variables["p"]))
+    out = dict(
+        folder=folder,
+        run_id=info.get("run_id", ""),
+        config=info.get("config", ""),
+        seed=info.get("seed"),
+        T=parse_time(variables.get("T")),
+        p=None if variables.get("p") is None else float(variables["p"]),
+    )
 
     def table(name):
         path = os.path.join(folder, name + ".parquet")
@@ -78,8 +85,12 @@ def read_link_run(folder: str | os.PathLike) -> dict:
         own = obs[~is_v2x]
         seen = set(zip(own["rx_station"].astype(object), own["gt_match_id"].astype(object)))
         v2x = obs[is_v2x]
-        v2x = v2x[(v2x["gt_match_id"] != v2x["rx_station"]).to_numpy(dtype=bool, na_value=True)]            # rows about the receiver itself
-        unseen = v2x[[(r, o) not in seen for r, o in zip(v2x["rx_station"].astype(object), v2x["gt_match_id"].astype(object))]]
+        v2x = v2x[
+            (v2x["gt_match_id"] != v2x["rx_station"]).to_numpy(dtype=bool, na_value=True)
+        ]  # rows about the receiver itself
+        unseen = v2x[
+            [(r, o) not in seen for r, o in zip(v2x["rx_station"].astype(object), v2x["gt_match_id"].astype(object))]
+        ]
         out["object_rows"] = int(len(unseen))
         out["links"] = int(unseen.groupby(["tx_station", "rx_station", "gt_match_id"]).ngroups)
         out["age_median"] = round(float(unseen["age"].astype(float).median()), 4) if len(unseen) else None
@@ -100,8 +111,25 @@ def read_link_run(folder: str | os.PathLike) -> dict:
 def read_grid(root: str | os.PathLike) -> pd.DataFrame:
     """One row per exported run under ``root``."""
     rows = [read_link_run(folder) for folder in find_runs(root)]
-    columns = ["folder", "run_id", "config", "seed", "T", "p", "cpm_sent", "cpm_received", "cpm_dropped", "period_median", "loss_share",
-               "delay_median", "links", "object_rows", "object_share", "age_median", "receiver_sees"]
+    columns = [
+        "folder",
+        "run_id",
+        "config",
+        "seed",
+        "T",
+        "p",
+        "cpm_sent",
+        "cpm_received",
+        "cpm_dropped",
+        "period_median",
+        "loss_share",
+        "delay_median",
+        "links",
+        "object_rows",
+        "object_share",
+        "age_median",
+        "receiver_sees",
+    ]
     return pd.DataFrame(rows, columns=columns)
 
 
@@ -127,29 +155,52 @@ def check_grid(table: pd.DataFrame, grid: bool = False, single_link: bool = Fals
         else:
             tolerance = 3.0 * np.sqrt(row["p"] * (1.0 - row["p"]) / n) + 0.005
             if abs(row["loss_share"] - row["p"]) > tolerance:
-                problems.append("%s: the loss is %.3f, not %.2f (tolerance %.3f)" % (name, row["loss_share"], row["p"], tolerance))
+                problems.append(
+                    "%s: the loss is %.3f, not %.2f (tolerance %.3f)" % (name, row["loss_share"], row["p"], tolerance)
+                )
         if not row["object_rows"]:
             problems.append("%s: the receiver got nothing about an object it does not see" % name)
-        elif row["object_share"] is not None and not np.isnan(row["object_share"]) and row["object_share"] < 0.9 * (1.0 - row["p"]) - 0.05:
-            problems.append("%s: the receiver got only %.0f%% of the sender's CPMs about the object" % (name, 100 * row["object_share"]))
+        elif (
+            row["object_share"] is not None
+            and not np.isnan(row["object_share"])
+            and row["object_share"] < 0.9 * (1.0 - row["p"]) - 0.05
+        ):
+            problems.append(
+                "%s: the receiver got only %.0f%% of the sender's CPMs about the object"
+                % (name, 100 * row["object_share"])
+            )
         if single_link and row["receiver_sees"]:
-            problems.append("%s: the receiver's own sensors see something (%d rows): not a single link" % (name, row["receiver_sees"]))
+            problems.append(
+                "%s: the receiver's own sensors see something (%d rows): not a single link"
+                % (name, row["receiver_sees"])
+            )
     if grid:
-        cells = {(round(float(t), 3), round(float(p), 3)) for t, p in zip(table["T"], table["p"]) if t is not None and p is not None}
+        cells = {
+            (round(float(t), 3), round(float(p), 3))
+            for t, p in zip(table["T"], table["p"])
+            if t is not None and p is not None
+        }
         wanted = {(t, p) for t in GRID_T for p in GRID_P}
         missing = sorted(wanted - cells)
         if missing:
             problems.append("runs missing from the grid: " + ", ".join("T=%g p=%g" % c for c in missing))
         counts = table.groupby(["T", "p"]).size()
         if (counts > 1).any():
-            problems.append("some cells of the grid have more than one run: " + ", ".join("T=%g p=%g" % c for c in counts[counts > 1].index))
+            problems.append(
+                "some cells of the grid have more than one run: "
+                + ", ".join("T=%g p=%g" % c for c in counts[counts > 1].index)
+            )
     return problems
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Read the single-link runs under a folder and check each one against its period T and its loss p.")
+    ap = argparse.ArgumentParser(
+        description="Read the single-link runs under a folder and check each one against its period T and its loss p."
+    )
     ap.add_argument("root", help="folder that holds the exported runs (each with an export_summary.json)")
-    ap.add_argument("--grid", action="store_true", help="also check that the 16 runs of the plan are all there, once each")
+    ap.add_argument(
+        "--grid", action="store_true", help="also check that the 16 runs of the plan are all there, once each"
+    )
     ap.add_argument("--single-link", action="store_true", help="also check that the receiver's own sensors see nothing")
     ap.add_argument("--out", default=None, help="write the table to this file (.csv or .parquet)")
     args = ap.parse_args(argv)
@@ -165,17 +216,40 @@ def main(argv=None) -> int:
             table.to_csv(args.out, index=False)
     print("C1 LINK CHECK")
     print("  runs:                %d under %s" % (len(table), os.path.abspath(args.root)))
-    print("  %-6s %-5s %7s %7s %7s %9s %7s %8s %8s %8s %6s" % ("T", "p", "sent", "got", "dropped", "period", "loss", "delay", "age", "share", "sees"))
-    number = lambda value, digits=3: "none" if value is None or (isinstance(value, float) and np.isnan(value)) else ("%%.%df" % digits) % value
+    print(
+        "  %-6s %-5s %7s %7s %7s %9s %7s %8s %8s %8s %6s"
+        % ("T", "p", "sent", "got", "dropped", "period", "loss", "delay", "age", "share", "sees")
+    )
+    number = lambda value, digits=3: (
+        "none" if value is None or (isinstance(value, float) and np.isnan(value)) else ("%%.%df" % digits) % value
+    )
     for _, row in table.sort_values(["T", "p"], ascending=[False, True]).iterrows():
-        print("  %-6s %-5s %7s %7s %7s %9s %7s %8s %8s %8s %6s" % (number(row["T"], 1), number(row["p"], 1), row["cpm_sent"], row["cpm_received"],
-                                                                  row["cpm_dropped"], number(row["period_median"]), number(row["loss_share"]),
-                                                                  number(row["delay_median"]), number(row["age_median"]), number(row["object_share"]),
-                                                                  row["receiver_sees"]))
-    print("  period: median time between two CPMs of a sender. loss: dropped among the copies that arrived or were dropped.")
+        print(
+            "  %-6s %-5s %7s %7s %7s %9s %7s %8s %8s %8s %6s"
+            % (
+                number(row["T"], 1),
+                number(row["p"], 1),
+                row["cpm_sent"],
+                row["cpm_received"],
+                row["cpm_dropped"],
+                number(row["period_median"]),
+                number(row["loss_share"]),
+                number(row["delay_median"]),
+                number(row["age_median"]),
+                number(row["object_share"]),
+                row["receiver_sees"],
+            )
+        )
+    print(
+        "  period: median time between two CPMs of a sender. loss: dropped among the copies that arrived or were "
+        "dropped."
+    )
     print("  delay: median delay of a copy. age: median age of the received objects the receiver does not see itself.")
     print("  share: of the sender's CPMs that reached the receiver. sees: rows of the receivers' own sensors.")
-    print("  result:              %s%s" % ("PASS" if not problems else "FAIL", "" if not problems else "\n    " + "\n    ".join(problems)))
+    print(
+        "  result:              %s%s"
+        % ("PASS" if not problems else "FAIL", "" if not problems else "\n    " + "\n    ".join(problems))
+    )
     return 0 if not problems else 3
 
 

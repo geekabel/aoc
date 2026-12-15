@@ -1,4 +1,7 @@
-"""The sensor models and the weather tables: the cone of each sensor, its detection probability and its reliability by weather and range band."""
+"""The sensor models and the weather tables: the cone of each sensor, its detection probability and its reliability by
+weather and range band.
+"""
+
 from __future__ import annotations
 
 import argparse
@@ -21,16 +24,20 @@ DEFAULT_WEATHER = "clear"
 class SensorModel:
     """One on-board sensor: its cone, and its two tables by weather and range band."""
 
-    name: str                                 # the name of the sensor in the logs
-    range_m: float                            # range of the cone (m)
-    fov_deg: float                            # opening angle of the cone (degrees)
-    band_edges: tuple                               # upper edges of the range bands (m), the last one being the range
-    detection: Mapping[str, tuple]            # weather -> probability of detection in each band
-    reliability: Mapping[str, tuple]          # weather -> reliability in each band
+    name: str  # the name of the sensor in the logs
+    range_m: float  # range of the cone (m)
+    fov_deg: float  # opening angle of the cone (degrees)
+    band_edges: tuple  # upper edges of the range bands (m), the last one being the range
+    detection: Mapping[str, tuple]  # weather -> probability of detection in each band
+    reliability: Mapping[str, tuple]  # weather -> reliability in each band
 
     def __post_init__(self):
         band_edges = tuple(float(b) for b in self.band_edges)
-        if not band_edges or any(b <= 0 for b in band_edges) or any(b2 <= b1 for b1, b2 in zip(band_edges, band_edges[1:])):
+        if (
+            not band_edges
+            or any(b <= 0 for b in band_edges)
+            or any(b2 <= b1 for b1, b2 in zip(band_edges, band_edges[1:]))
+        ):
             raise ValueError("the band edges of %s must be increasing positive distances" % self.name)
         if abs(band_edges[-1] - float(self.range_m)) > 1e-9:
             raise ValueError("the last band edge of %s must be its range" % self.name)
@@ -38,9 +45,14 @@ class SensorModel:
             for weather, values in table.items():
                 values = [float(v) for v in values]
                 if len(values) != len(band_edges):
-                    raise ValueError("%s of %s in %s: %d values for %d bands" % (table_name, self.name, weather, len(values), len(band_edges)))
+                    raise ValueError(
+                        "%s of %s in %s: %d values for %d bands"
+                        % (table_name, self.name, weather, len(values), len(band_edges))
+                    )
                 if not all(0.0 <= v <= 1.0 for v in values):
-                    raise ValueError("%s of %s in %s: a value is not between 0 and 1" % (table_name, self.name, weather))
+                    raise ValueError(
+                        "%s of %s in %s: a value is not between 0 and 1" % (table_name, self.name, weather)
+                    )
         if set(self.detection) != set(self.reliability):
             raise ValueError("%s: the two tables must name the same weathers" % self.name)
         object.__setattr__(self, "band_edges", band_edges)
@@ -58,7 +70,9 @@ class SensorModel:
 
     def _lookup(self, table: Mapping[str, tuple], weather: str, distance) -> np.ndarray:
         if weather not in table:
-            raise ValueError("the sensor %s has no table for the weather %r (it has: %s)" % (self.name, weather, ", ".join(table)))
+            raise ValueError(
+                "the sensor %s has no table for the weather %r (it has: %s)" % (self.name, weather, ", ".join(table))
+            )
         values = np.asarray(table[weather], dtype=float)
         out = values[self.band_of(distance)]
         return np.where(np.isfinite(np.asarray(distance, dtype=float)), out, values[-1])
@@ -72,19 +86,42 @@ class SensorModel:
         return self._lookup(self.reliability, weather, distance)
 
     def as_dict(self) -> dict:
-        return {"name": self.name, "range_m": self.range_m, "fov_deg": self.fov_deg, "band_edges": list(self.band_edges),
-                "detection": {w: list(v) for w, v in self.detection.items()},
-                "reliability": {w: list(v) for w, v in self.reliability.items()}}
+        return {
+            "name": self.name,
+            "range_m": self.range_m,
+            "fov_deg": self.fov_deg,
+            "band_edges": list(self.band_edges),
+            "detection": {w: list(v) for w, v in self.detection.items()},
+            "reliability": {w: list(v) for w, v in self.reliability.items()},
+        }
 
 
 ONE = {"clear": (1.0, 1.0, 1.0), "rain": (1.0, 1.0, 1.0)}
 DEFAULT_SENSORS = (
-    SensorModel("Camera", 80.0, 120.0, (30.0, 60.0, 80.0),
-                detection={"clear": (0.98, 0.95, 0.85), "rain": (0.85, 0.70, 0.45)}, reliability=ONE),
-    SensorModel("Radar", 150.0, 120.0, (50.0, 100.0, 150.0),
-                detection={"clear": (0.97, 0.95, 0.90), "rain": (0.95, 0.92, 0.85)}, reliability=ONE),
-    SensorModel("Lidar", 100.0, 360.0, (40.0, 70.0, 100.0),
-                detection={"clear": (0.99, 0.97, 0.90), "rain": (0.90, 0.75, 0.55)}, reliability=ONE),
+    SensorModel(
+        "Camera",
+        80.0,
+        120.0,
+        (30.0, 60.0, 80.0),
+        detection={"clear": (0.98, 0.95, 0.85), "rain": (0.85, 0.70, 0.45)},
+        reliability=ONE,
+    ),
+    SensorModel(
+        "Radar",
+        150.0,
+        120.0,
+        (50.0, 100.0, 150.0),
+        detection={"clear": (0.97, 0.95, 0.90), "rain": (0.95, 0.92, 0.85)},
+        reliability=ONE,
+    ),
+    SensorModel(
+        "Lidar",
+        100.0,
+        360.0,
+        (40.0, 70.0, 100.0),
+        detection={"clear": (0.99, 0.97, 0.90), "rain": (0.90, 0.75, 0.55)},
+        reliability=ONE,
+    ),
 )
 # first guesses of the reliability, kept for the tests and as an example of a table
 GUESSED_RELIABILITY = {
@@ -99,7 +136,9 @@ def with_reliability(tables: "SensorTables", values: Mapping[str, Mapping[str, t
     sensors = {}
     for name, model in tables.sensors.items():
         if name in values:
-            model = SensorModel(model.name, model.range_m, model.fov_deg, model.band_edges, model.detection, dict(values[name]))
+            model = SensorModel(
+                model.name, model.range_m, model.fov_deg, model.band_edges, model.detection, dict(values[name])
+            )
         sensors[name] = model
     return SensorTables(sensors, seed=tables.seed)
 
@@ -117,7 +156,9 @@ class SensorTables:
             if not isinstance(model, SensorModel) or model.name != name:
                 raise ValueError("the sensors must be SensorModel objects stored under their name")
             if weathers is not None and set(model.weathers) != weathers:
-                raise ValueError("every sensor must have the same weathers (%s has %s)" % (name, ", ".join(model.weathers)))
+                raise ValueError(
+                    "every sensor must have the same weathers (%s has %s)" % (name, ", ".join(model.weathers))
+                )
             weathers = set(model.weathers)
         object.__setattr__(self, "sensors", MappingProxyType(dict(self.sensors)))
 
@@ -164,9 +205,17 @@ class SensorTables:
 
     @classmethod
     def from_dict(cls, data: dict) -> "SensorTables":
-        models = [SensorModel(m["name"], float(m["range_m"]), float(m["fov_deg"]), tuple(m.get("band_edges", m.get("bins"))),
-                              {w: tuple(v) for w, v in m["detection"].items()}, {w: tuple(v) for w, v in m["reliability"].items()})
-                  for m in data["sensors"]]
+        models = [
+            SensorModel(
+                m["name"],
+                float(m["range_m"]),
+                float(m["fov_deg"]),
+                tuple(m.get("band_edges", m.get("bins"))),
+                {w: tuple(v) for w, v in m["detection"].items()},
+                {w: tuple(v) for w, v in m["reliability"].items()},
+            )
+            for m in data["sensors"]
+        ]
         return cls({m.name: m for m in models}, seed=int(data.get("seed", 0)))
 
     @classmethod
@@ -207,7 +256,9 @@ def _has_row_within(rows: pd.DataFrame, sensor_rows: pd.DataFrame, tolerance: fl
     uniques = pd.MultiIndex.from_arrays([station, objects]).unique()
     code_of = {key: k for k, key in enumerate(uniques)}
     span = 10**13
-    have = np.sort(group.astype(np.int64) * span + np.round(sensor_rows["t_meas"].to_numpy(dtype=float) * 1e6).astype(np.int64))
+    have = np.sort(
+        group.astype(np.int64) * span + np.round(sensor_rows["t_meas"].to_numpy(dtype=float) * 1e6).astype(np.int64)
+    )
     asked_keys = list(zip(rows["tx_station"].astype(object).to_numpy(), rows["gt_match_id"].astype(object).to_numpy()))
     asked_group = np.array([code_of.get(key, -1) for key in asked_keys], dtype=np.int64)
     asked_t = np.round(rows["t_meas"].to_numpy(dtype=float) * 1e6).astype(np.int64)
@@ -218,10 +269,11 @@ def _has_row_within(rows: pd.DataFrame, sensor_rows: pd.DataFrame, tolerance: fl
     return (asked_group >= 0) & (hi > lo)
 
 
-def apply_detection(obs: pd.DataFrame, truth: pd.DataFrame, tables: SensorTables | None = None,
-                    weather: str = DEFAULT_WEATHER) -> tuple[pd.DataFrame, dict]:
-    """The observations without the rows the sensors missed in this weather, with the new column ``range_m``; a CPM row is kept when its sender kept a sensor row
-    about the object at that time.
+def apply_detection(
+    obs: pd.DataFrame, truth: pd.DataFrame, tables: SensorTables | None = None, weather: str = DEFAULT_WEATHER
+) -> tuple[pd.DataFrame, dict]:
+    """The observations without the rows the sensors missed in this weather, with the new column ``range_m``; a CPM row
+    is kept when its sender kept a sensor row about the object at that time.
     """
     tables = tables or DEFAULT_TABLES
     out = obs.copy()
@@ -229,8 +281,14 @@ def apply_detection(obs: pd.DataFrame, truth: pd.DataFrame, tables: SensorTables
     is_v2x = (out["src"] == "v2x").to_numpy(dtype=bool, na_value=False)
     local = ~is_v2x
     keep = np.ones(len(out), dtype=bool)
-    counts = {"weather": weather, "sensor_rows": int(local.sum()), "sensor_rows_dropped": 0, "cpm_rows": int(is_v2x.sum()),
-              "cpm_rows_dropped": 0, "cpm_rows_without_sensor_row": 0}
+    counts = {
+        "weather": weather,
+        "sensor_rows": int(local.sum()),
+        "sensor_rows_dropped": 0,
+        "cpm_rows": int(is_v2x.sum()),
+        "cpm_rows_dropped": 0,
+        "cpm_rows_without_sensor_row": 0,
+    }
     if not tables.sensors or not len(out):
         return out, counts
 
@@ -252,10 +310,12 @@ def apply_detection(obs: pd.DataFrame, truth: pd.DataFrame, tables: SensorTables
         seen = _has_row_within(rows, kept_rows, 1e-3)
         # no sensor row of the sender about the object at that time: a draw with the sender's own sensors of the
         # table in range (a sender with no sensor of the table is never missed)
-        own = sender_rows.groupby("rx_station")["sensor"].agg(lambda names: frozenset(n for n in names if n in tables.sensors))
+        own = sender_rows.groupby("rx_station")["sensor"].agg(
+            lambda names: frozenset(n for n in names if n in tables.sensors)
+        )
         d = rows["range_m"].to_numpy(dtype=float)
         miss_all = np.ones(len(rows))
-        modelled = np.zeros(len(rows), dtype=bool)               # the sender has a sensor of the table (or is unknown)
+        modelled = np.zeros(len(rows), dtype=bool)  # the sender has a sensor of the table (or is unknown)
         for station, sensors in own.items():
             at = (rows["tx_station"] == station).to_numpy(dtype=bool, na_value=False)
             if not at.any() or not sensors:
@@ -266,12 +326,18 @@ def apply_detection(obs: pd.DataFrame, truth: pd.DataFrame, tables: SensorTables
                 in_range = at & ~(d > model.range_m)
                 miss_all[in_range] = miss_all[in_range] * (1.0 - model.detection_probability(weather, d[in_range]))
         unknown_sender = ~rows["tx_station"].isin(own.index).to_numpy(dtype=bool, na_value=False)
-        if unknown_sender.any():                                 # no sensor row of this sender at all: every sensor of the table
+        if unknown_sender.any():  # no sensor row of this sender at all: every sensor of the table
             modelled |= unknown_sender
             for model in tables.sensors.values():
                 in_range = unknown_sender & ~(d > model.range_m)
                 miss_all[in_range] = miss_all[in_range] * (1.0 - model.detection_probability(weather, d[in_range]))
-        keys = measurement_keys(tables.seed, rows["tx_station"], pd.Series(["cpm"] * len(rows), index=rows.index), rows["obj_id"], rows["t_meas"])
+        keys = measurement_keys(
+            tables.seed,
+            rows["tx_station"],
+            pd.Series(["cpm"] * len(rows), index=rows.index),
+            rows["obj_id"],
+            rows["t_meas"],
+        )
         drawn = np.where(modelled, uniforms(keys) < 1.0 - miss_all, True)
         kept_v2x = np.where(has_row, seen, drawn)
         keep[is_v2x] = kept_v2x
@@ -281,18 +347,31 @@ def apply_detection(obs: pd.DataFrame, truth: pd.DataFrame, tables: SensorTables
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Print the sensor models and the weather tables of the plan, or write them to a JSON file.")
+    ap = argparse.ArgumentParser(
+        description="Print the sensor models and the weather tables of the plan, or write them to a JSON file."
+    )
     ap.add_argument("--write", default=None, metavar="FILE.json", help="write the default tables to this file")
-    ap.add_argument("--read", default=None, metavar="FILE.json", help="print the tables of this file instead of the defaults")
+    ap.add_argument(
+        "--read", default=None, metavar="FILE.json", help="print the tables of this file instead of the defaults"
+    )
     args = ap.parse_args(argv)
     tables = SensorTables.from_json(args.read) if args.read else DEFAULT_TABLES
     print("sensor   range   fov   bands (m)         weather   detection            reliability")
     for model in tables.sensors.values():
         bands = "-".join("%g" % b for b in (0.0,) + model.band_edges)
         for k, weather in enumerate(model.weathers):
-            head = "%-8s %5.0f m %4.0f  %-16s" % (model.name, model.range_m, model.fov_deg, bands) if k == 0 else " " * 38
-            print("%s  %-8s  %-20s %s" % (head, weather, " ".join("%.2f" % v for v in model.detection[weather]),
-                                         " ".join("%.2f" % v for v in model.reliability[weather])))
+            head = (
+                "%-8s %5.0f m %4.0f  %-16s" % (model.name, model.range_m, model.fov_deg, bands) if k == 0 else " " * 38
+            )
+            print(
+                "%s  %-8s  %-20s %s"
+                % (
+                    head,
+                    weather,
+                    " ".join("%.2f" % v for v in model.detection[weather]),
+                    " ".join("%.2f" % v for v in model.reliability[weather]),
+                )
+            )
     print("detection values assumed, not fitted; reliability 1 by decision (task C7); seed %d" % tables.seed)
     if args.write:
         tables.to_json(args.write)

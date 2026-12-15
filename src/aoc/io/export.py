@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Export of the logs of the Artery logger (CSV) to parquet files with the schema of the observations table."""
+
 import argparse
 import json
 import math
@@ -14,11 +15,26 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 EXPORT_VERSION = "1.3"
-ACTOR_PATTERN = re.compile(r"(ego|helper_[abc]|truck)(_\d+)?")   # the actors of the scripted events (C5 and the grid of D1)
+ACTOR_PATTERN = re.compile(
+    r"(ego|helper_[abc]|truck)(_\d+)?"
+)  # the actors of the scripted events (C5 and the grid of D1)
 
 # station types of ETSI (vanetza::geonet::StationType)
-STATION_TYPES = {0: "unknown", 1: "pedestrian", 2: "cyclist", 3: "moped", 4: "motorcycle", 5: "passenger_car", 6: "bus",
-                 7: "light_truck", 8: "heavy_truck", 9: "trailer", 10: "special_vehicle", 11: "tram", 15: "rsu"}
+STATION_TYPES = {
+    0: "unknown",
+    1: "pedestrian",
+    2: "cyclist",
+    3: "moped",
+    4: "motorcycle",
+    5: "passenger_car",
+    6: "bus",
+    7: "light_truck",
+    8: "heavy_truck",
+    9: "trailer",
+    10: "special_vehicle",
+    11: "tram",
+    15: "rsu",
+}
 # class written in the CPM by CpService: vehicle sub class = traffic participant type, VRU profile number
 VRU_PROFILES = {1: "pedestrian", 2: "cyclist", 3: "motorcycle", 4: "animal"}
 # sensor category of Artery -> source name in the observations table
@@ -62,7 +78,11 @@ OBS_COLUMNS = [
     ("t_pos", "float64", "time of the true state that the position comes from in s"),
     ("tx_station_id", "int64", "ETSI station id of the sender of the CPM"),
     ("reference_time_ms", "int64", "reference time of the CPM, ms since 2004-01-01"),
-    ("meas_src", "string", "where the sender got the measurement of a CPM object from: an on-board sensor category, or cam_msg"),
+    (
+        "meas_src",
+        "string",
+        "where the sender got the measurement of a CPM object from: an on-board sensor category, or cam_msg",
+    ),
 ]
 
 
@@ -107,8 +127,8 @@ def cpm_class(label):
 
 
 def choose_receivers(option, tx, local, nodes, seed):
-    """The receivers whose observations are written: None for all, a comma-separated list, or 'auto:N' for the actors of the scripted events plus N equipped
-    vehicles drawn at random.
+    """The receivers whose observations are written: None for all, a comma-separated list, or 'auto:N' for the actors of
+    the scripted events plus N equipped vehicles drawn at random.
     """
     option = (option or "all").strip()
     if option == "all":
@@ -119,8 +139,15 @@ def choose_receivers(option, tx, local, nodes, seed):
         except ValueError:
             die("--receivers auto:N needs a whole number, not %r" % option[5:])
         candidates = sorted(set(tx["tx_id"].dropna().astype(str))) if len(tx) else []
-        actors = sorted({v for v in set(local["node_id"].dropna().astype(str)) | set(nodes["node_id"].dropna().astype(str)) | set(candidates)
-                         if ACTOR_PATTERN.fullmatch(v)})
+        actors = sorted(
+            {
+                v
+                for v in set(local["node_id"].dropna().astype(str))
+                | set(nodes["node_id"].dropna().astype(str))
+                | set(candidates)
+                if ACTOR_PATTERN.fullmatch(v)
+            }
+        )
         pool = [v for v in candidates if v not in actors]
         if len(pool) < n:
             pool = sorted({v for v in nodes["node_id"].dropna().astype(str)} - set(actors))
@@ -136,7 +163,7 @@ def iteration_variables(text):
         part = part.strip().lstrip("$")
         if "=" in part:
             name, value = part.split("=", 1)
-            out[name.strip()] = value.strip().strip('"')         # OMNeT++ keeps the quotes of a quoted iteration value
+            out[name.strip()] = value.strip().strip('"')  # OMNeT++ keeps the quotes of a quoted iteration value
     return out
 
 
@@ -163,10 +190,15 @@ def main():
     ap.add_argument("--out", default=None, help="output folder (default: RUN_DIR/parquet)")
     ap.add_argument("--weather", default="", help="weather label stored in the observations table")
     ap.add_argument("--pdr-window", type=float, default=1.0, help="window of pdr_window in s (default 1.0)")
-    ap.add_argument("--receivers", default="all",
-                    help="whose observations to write: 'all' (default), 'auto:N' (the actors of the scripted events, ego*, helper_*, truck*, "
-                         "plus N other senders of CPMs drawn with the seed of the run) or a comma-separated list of SUMO ids. The other "
-                         "tables hold every vehicle. Task D1: the observations of every receiver of a dense run would be far too many rows.")
+    ap.add_argument(
+        "--receivers",
+        default="all",
+        help="whose observations to write: 'all' (default), 'auto:N' (the actors of the scripted events, ego*, "
+        "helper_*, truck*, "
+        "plus N other senders of CPMs drawn with the seed of the run) or a comma-separated list of SUMO ids. The other "
+        "tables hold every vehicle. Task D1: the observations of every receiver of a dense run would be far too many "
+        "rows.",
+    )
     args = ap.parse_args()
 
     run_dir = os.path.abspath(args.run_dir)
@@ -186,18 +218,54 @@ def main():
     variables = iteration_variables(run.get("iteration_vars", ""))
 
     truth = read_csv(run_dir, "truth.csv", {"obj_id": "string", "station_type": "Int64"})
-    nodes = read_csv(run_dir, "nodes.csv", {"node": "string", "node_id": "string", "station_id": "Int64", "module": "string"})
-    tx = read_csv(run_dir, "cpm_tx.csv", {"tx_node": "string", "tx_id": "string", "station_id": "int64", "reference_time_ms": "int64"})
-    obj = read_csv(run_dir, "cpm_obj.csv", {"station_id": "int64", "reference_time_ms": "int64", "object_id": "Int64",
-                                            "class_label": "string", "sensor_ids": "string", "object_age_ms": "Int64",
-                                            "quality": "Int64", "speed_cms": "Int64", "direction_raw": "Int64"})
-    rx = read_csv(run_dir, "cpm_rx.csv", {"rx_node": "string", "rx_id": "string", "station_id": "int64", "reference_time_ms": "int64"})
-    local = read_csv(run_dir, "local.csv", {"node": "string", "node_id": "string", "sensor": "string", "category": "string",
-                                            "obj_id": "string", "track_id": "int64"})
+    nodes = read_csv(
+        run_dir, "nodes.csv", {"node": "string", "node_id": "string", "station_id": "Int64", "module": "string"}
+    )
+    tx = read_csv(
+        run_dir,
+        "cpm_tx.csv",
+        {"tx_node": "string", "tx_id": "string", "station_id": "int64", "reference_time_ms": "int64"},
+    )
+    obj = read_csv(
+        run_dir,
+        "cpm_obj.csv",
+        {
+            "station_id": "int64",
+            "reference_time_ms": "int64",
+            "object_id": "Int64",
+            "class_label": "string",
+            "sensor_ids": "string",
+            "object_age_ms": "Int64",
+            "quality": "Int64",
+            "speed_cms": "Int64",
+            "direction_raw": "Int64",
+        },
+    )
+    rx = read_csv(
+        run_dir,
+        "cpm_rx.csv",
+        {"rx_node": "string", "rx_id": "string", "station_id": "int64", "reference_time_ms": "int64"},
+    )
+    local = read_csv(
+        run_dir,
+        "local.csv",
+        {
+            "node": "string",
+            "node_id": "string",
+            "sensor": "string",
+            "category": "string",
+            "obj_id": "string",
+            "track_id": "int64",
+        },
+    )
     cbr = read_csv(run_dir, "cbr.csv", {"node": "string", "node_id": "string"})
     drop = None
     if os.path.isfile(os.path.join(run_dir, "cpm_drop.csv")):
-        drop = read_csv(run_dir, "cpm_drop.csv", {"rx_node": "string", "rx_id": "string", "station_id": "int64", "reference_time_ms": "int64"})
+        drop = read_csv(
+            run_dir,
+            "cpm_drop.csv",
+            {"rx_node": "string", "rx_id": "string", "station_id": "int64", "reference_time_ms": "int64"},
+        )
 
     checks = {}
     if truth.empty:
@@ -218,7 +286,20 @@ def main():
     checks["truth_velocity_error_mps_median"] = round(float(err.median()), 4) if len(err) else None
     checks["truth_velocity_error_mps_p95"] = round(float(err.quantile(0.95)), 4) if len(err) else None
 
-    truth_cols = ["t", "obj_id", "x", "y", "speed", "heading_deg", "vx", "vy", "length", "width", "station_type", "class"]
+    truth_cols = [
+        "t",
+        "obj_id",
+        "x",
+        "y",
+        "speed",
+        "heading_deg",
+        "vx",
+        "vy",
+        "length",
+        "width",
+        "station_type",
+        "class",
+    ]
     truth = truth[truth_cols]
 
     # ---------------------------------------------------------------- CPMs sent
@@ -279,7 +360,9 @@ def main():
     raw = obj["direction_raw"].astype("float64")
     both = matched & raw.notna()
     if both.any():
-        as_rad = np.abs(((raw[both] / 10.0) - np.deg2rad(gt_heading[both.to_numpy()]) + math.pi) % (2 * math.pi) - math.pi)
+        as_rad = np.abs(
+            ((raw[both] / 10.0) - np.deg2rad(gt_heading[both.to_numpy()]) + math.pi) % (2 * math.pi) - math.pi
+        )
         as_deg = np.abs(((raw[both] / 10.0) - gt_heading[both.to_numpy()] + 180.0) % 360.0 - 180.0)
         checks["cpm_direction_error_if_tenths_of_radian_median_rad"] = round(float(np.median(as_rad)), 3)
         checks["cpm_direction_error_if_tenths_of_degree_median_deg"] = round(float(np.median(as_deg)), 1)
@@ -294,17 +377,25 @@ def main():
     det["rank"] = np.where(det["category"] == "CA", 1, 0)
     det = det.sort_values("rank", kind="stable").drop_duplicates(["node_id", "obj_id", "ms"], keep="first")
     obj["_ms"] = np.round(obj["t_meas"].to_numpy(float) * 1000.0).astype("int64")
-    origin = obj.merge(det[["node_id", "obj_id", "ms", "src"]], left_on=["tx_id", "gt_match_id", "_ms"],
-                       right_on=["node_id", "obj_id", "ms"], how="left")["src"].to_numpy(object)
+    origin = obj.merge(
+        det[["node_id", "obj_id", "ms", "src"]],
+        left_on=["tx_id", "gt_match_id", "_ms"],
+        right_on=["node_id", "obj_id", "ms"],
+        how="left",
+    )["src"].to_numpy(object)
     obj["meas_src"] = pd.array(origin, dtype="string")
     obj = obj.drop(columns=["_ms"])
     counts = obj["meas_src"].fillna("unknown").value_counts()
     checks["cpm_obj_by_origin"] = {str(k): int(v) for k, v in counts.items()}
     obj["delta_positive"] = obj["meas_delta_ms"] > 0
-    checks["cpm_obj_measured_before_reference_time_share"] = round(float(obj["delta_positive"].mean()), 4) if len(obj) else None
+    checks["cpm_obj_measured_before_reference_time_share"] = (
+        round(float(obj["delta_positive"].mean()), 4) if len(obj) else None
+    )
 
     # ---------------------------------------------------------------- CPMs received
-    rx = rx.merge(tx[key + ["t_tx", "t_ref", "tx_id", "ego_x", "ego_y", "n_objects"]], on=key, how="left", validate="many_to_one")
+    rx = rx.merge(
+        tx[key + ["t_tx", "t_ref", "tx_id", "ego_x", "ego_y", "n_objects"]], on=key, how="left", validate="many_to_one"
+    )
     checks["cpm_rx_rows"] = int(len(rx))
     checks["cpm_rx_matched_to_a_sent_cpm"] = int(rx["t_tx"].notna().sum())
     rx["delay"] = rx["t_rx"] - rx["t_tx"]
@@ -319,7 +410,7 @@ def main():
     for (tx_id, rx_id), idx in rx[rx["tx_id"].notna()].groupby(["tx_id", "rx_id"], sort=False).indices.items():
         rows = rx.index[rx["tx_id"].notna()][idx]
         t_rx = rx.loc[rows, "t_rx"].to_numpy(float)
-        t_sent_rx = np.sort(rx.loc[rows, "t_tx"].to_numpy(float))        # sending times of the CPMs received on this link
+        t_sent_rx = np.sort(rx.loc[rows, "t_tx"].to_numpy(float))  # sending times of the CPMs received on this link
         sent = tx_times.get(tx_id, np.array([]))
         n_sent = np.searchsorted(sent, t_rx, side="right") - np.searchsorted(sent, t_rx - w, side="right")
         n_got = np.searchsorted(t_sent_rx, t_rx, side="right") - np.searchsorted(t_sent_rx, t_rx - w, side="right")
@@ -343,8 +434,14 @@ def main():
         order = df[t_col].argsort(kind="stable")
         left = df.iloc[order].copy()
         left["_row"] = order
-        merged = pd.merge_asof(left, cbr[["t", "node_id", "cbr"]].rename(columns={"t": "_t_cbr", "node_id": id_col}),
-                               left_on=t_col, right_on="_t_cbr", by=id_col, direction="backward")
+        merged = pd.merge_asof(
+            left,
+            cbr[["t", "node_id", "cbr"]].rename(columns={"t": "_t_cbr", "node_id": id_col}),
+            left_on=t_col,
+            right_on="_t_cbr",
+            by=id_col,
+            direction="backward",
+        )
         merged = merged.sort_values("_row", kind="stable").drop(columns=["_row", "_t_cbr"])
         merged.index = df.index
         return merged
@@ -373,28 +470,79 @@ def main():
 
     # ---------------------------------------------------------------- observations
     n_loc = len(local_obs)
-    obs_local = pd.DataFrame({
-        "t_sim": local_obs["t"], "rx_station": local_obs["node_id"], "src": local_obs["src"],
-        "tx_station": pd.array([pd.NA] * n_loc, dtype="string"),
-        "obj_id": local_obs["track_id"].astype("string"), "class": local_obs["class"], "x": local_obs["x"], "y": local_obs["y"],
-        "vx": local_obs["vx"], "vy": local_obs["vy"], "sender_conf": np.nan, "t_meas": local_obs["t_last"], "t_rx": local_obs["t"],
-        "cbr": local_obs["cbr"], "pdr_window": np.nan, "gt_match_id": local_obs["obj_id"], "sensor": local_obs["sensor"],
-        "gt_dist": np.where(local_obs["x"].notna(), 0.0, np.nan), "t_pos": local_obs["t"],
-        "tx_station_id": pd.array([pd.NA] * n_loc, dtype="Int64"), "reference_time_ms": pd.array([pd.NA] * n_loc, dtype="Int64"),
-        "meas_src": local_obs["src"],
-    })
+    obs_local = pd.DataFrame(
+        {
+            "t_sim": local_obs["t"],
+            "rx_station": local_obs["node_id"],
+            "src": local_obs["src"],
+            "tx_station": pd.array([pd.NA] * n_loc, dtype="string"),
+            "obj_id": local_obs["track_id"].astype("string"),
+            "class": local_obs["class"],
+            "x": local_obs["x"],
+            "y": local_obs["y"],
+            "vx": local_obs["vx"],
+            "vy": local_obs["vy"],
+            "sender_conf": np.nan,
+            "t_meas": local_obs["t_last"],
+            "t_rx": local_obs["t"],
+            "cbr": local_obs["cbr"],
+            "pdr_window": np.nan,
+            "gt_match_id": local_obs["obj_id"],
+            "sensor": local_obs["sensor"],
+            "gt_dist": np.where(local_obs["x"].notna(), 0.0, np.nan),
+            "t_pos": local_obs["t"],
+            "tx_station_id": pd.array([pd.NA] * n_loc, dtype="Int64"),
+            "reference_time_ms": pd.array([pd.NA] * n_loc, dtype="Int64"),
+            "meas_src": local_obs["src"],
+        }
+    )
     v2x = rx_obs[rx_obs["t_tx"].notna()].merge(
-        obj[key + ["object_id", "class", "x", "y", "vx", "vy", "sender_conf", "t_meas", "t_pos", "gt_match_id", "gt_dist", "meas_src"]],
-        on=key, how="inner")
-    obs_v2x = pd.DataFrame({
-        "t_sim": v2x["t_rx"], "rx_station": v2x["rx_id"], "src": pd.array(["v2x"] * len(v2x), dtype="string"), "tx_station": v2x["tx_id"],
-        "obj_id": v2x["object_id"].astype("string"), "class": v2x["class"], "x": v2x["x"], "y": v2x["y"],
-        "vx": v2x["vx"], "vy": v2x["vy"], "sender_conf": v2x["sender_conf"], "t_meas": v2x["t_meas"], "t_rx": v2x["t_rx"],
-        "cbr": v2x["cbr"], "pdr_window": v2x["pdr_window"], "gt_match_id": v2x["gt_match_id"],
-        "sensor": pd.array([pd.NA] * len(v2x), dtype="string"), "gt_dist": v2x["gt_dist"], "t_pos": v2x["t_pos"],
-        "tx_station_id": v2x["station_id"].astype("Int64"), "reference_time_ms": v2x["reference_time_ms"].astype("Int64"),
-        "meas_src": v2x["meas_src"],
-    })
+        obj[
+            key
+            + [
+                "object_id",
+                "class",
+                "x",
+                "y",
+                "vx",
+                "vy",
+                "sender_conf",
+                "t_meas",
+                "t_pos",
+                "gt_match_id",
+                "gt_dist",
+                "meas_src",
+            ]
+        ],
+        on=key,
+        how="inner",
+    )
+    obs_v2x = pd.DataFrame(
+        {
+            "t_sim": v2x["t_rx"],
+            "rx_station": v2x["rx_id"],
+            "src": pd.array(["v2x"] * len(v2x), dtype="string"),
+            "tx_station": v2x["tx_id"],
+            "obj_id": v2x["object_id"].astype("string"),
+            "class": v2x["class"],
+            "x": v2x["x"],
+            "y": v2x["y"],
+            "vx": v2x["vx"],
+            "vy": v2x["vy"],
+            "sender_conf": v2x["sender_conf"],
+            "t_meas": v2x["t_meas"],
+            "t_rx": v2x["t_rx"],
+            "cbr": v2x["cbr"],
+            "pdr_window": v2x["pdr_window"],
+            "gt_match_id": v2x["gt_match_id"],
+            "sensor": pd.array([pd.NA] * len(v2x), dtype="string"),
+            "gt_dist": v2x["gt_dist"],
+            "t_pos": v2x["t_pos"],
+            "tx_station_id": v2x["station_id"].astype("Int64"),
+            "reference_time_ms": v2x["reference_time_ms"].astype("Int64"),
+            "meas_src": v2x["meas_src"],
+        }
+    )
     obs = pd.concat([obs_local, obs_v2x], ignore_index=True)
     obs["run_id"] = pd.array([run_id] * len(obs), dtype="string")
     obs["seed"] = np.int32(seed)
@@ -430,24 +578,46 @@ def main():
     # ---------------------------------------------------------------- summary and verdict
     v2x_rows = int((obs["src"] == "v2x").sum())
     summary = {
-        "export_version": EXPORT_VERSION, "logger_version": run.get("logger_version", ""), "run_dir": run_dir, "out_dir": out,
-        "run_id": run_id, "config": run.get("config", ""), "seed": seed, "weather": args.weather,
-        "iteration_vars": run.get("iteration_vars", ""), "variables": variables,
-        "receivers": None if receivers is None else sorted(receivers), "receivers_option": args.receivers,
-        "t_first_s": float(steps[0]), "t_last_s": float(steps[-1]), "steps": int(len(steps)),
-        "objects_true": int(truth["obj_id"].nunique()), "vehicles_with_middleware": int(nodes["node_id"].nunique()),
-        "rows": {"truth": int(len(truth)), "cpm_tx": int(len(tx)), "cpm_obj": int(len(obj)), "cpm_rx": int(len(rx)),
-                 "cpm_drop": int(len(drop)) if drop is not None else None,
-                 "local": int(len(local)), "observations": int(len(obs)), "observations_v2x": v2x_rows,
-                 "observations_local": int(len(obs)) - v2x_rows},
+        "export_version": EXPORT_VERSION,
+        "logger_version": run.get("logger_version", ""),
+        "run_dir": run_dir,
+        "out_dir": out,
+        "run_id": run_id,
+        "config": run.get("config", ""),
+        "seed": seed,
+        "weather": args.weather,
+        "iteration_vars": run.get("iteration_vars", ""),
+        "variables": variables,
+        "receivers": None if receivers is None else sorted(receivers),
+        "receivers_option": args.receivers,
+        "t_first_s": float(steps[0]),
+        "t_last_s": float(steps[-1]),
+        "steps": int(len(steps)),
+        "objects_true": int(truth["obj_id"].nunique()),
+        "vehicles_with_middleware": int(nodes["node_id"].nunique()),
+        "rows": {
+            "truth": int(len(truth)),
+            "cpm_tx": int(len(tx)),
+            "cpm_obj": int(len(obj)),
+            "cpm_rx": int(len(rx)),
+            "cpm_drop": int(len(drop)) if drop is not None else None,
+            "local": int(len(local)),
+            "observations": int(len(obs)),
+            "observations_v2x": v2x_rows,
+            "observations_local": int(len(obs)) - v2x_rows,
+        },
         "objects_per_cpm_mean": round(float(tx["n_objects"].mean()), 2) if len(tx) else None,
-        "age_v2x_s": {"median": round(float(obs.loc[obs["src"] == "v2x", "age"].median()), 4) if v2x_rows else None,
-                      "p95": round(float(obs.loc[obs["src"] == "v2x", "age"].quantile(0.95)), 4) if v2x_rows else None,
-                      "max": round(float(obs.loc[obs["src"] == "v2x", "age"].max()), 4) if v2x_rows else None},
+        "age_v2x_s": {
+            "median": round(float(obs.loc[obs["src"] == "v2x", "age"].median()), 4) if v2x_rows else None,
+            "p95": round(float(obs.loc[obs["src"] == "v2x", "age"].quantile(0.95)), 4) if v2x_rows else None,
+            "max": round(float(obs.loc[obs["src"] == "v2x", "age"].max()), 4) if v2x_rows else None,
+        },
         "sources": {str(k): int(v) for k, v in obs["src"].value_counts().items()},
         "classes_true": {str(k): int(v) for k, v in truth.drop_duplicates("obj_id")["class"].value_counts().items()},
         "checks": checks,
-        "size_bytes": {f: os.path.getsize(os.path.join(out, f)) for f in sorted(os.listdir(out)) if f.endswith(".parquet")},
+        "size_bytes": {
+            f: os.path.getsize(os.path.join(out, f)) for f in sorted(os.listdir(out)) if f.endswith(".parquet")
+        },
     }
     problems = []
     if len(tx) == 0:
@@ -475,26 +645,50 @@ def main():
     print("A8 EXPORT SUMMARY")
     print("  run:                 %s (config %s, seed set %d)" % (run_id, summary["config"], seed))
     print("  time covered:        %.1f s to %.1f s, %d steps" % (steps[0], steps[-1], len(steps)))
-    print("  true objects:        %d (%s)" % (summary["objects_true"], ", ".join("%d %s" % (v, k) for k, v in summary["classes_true"].items())))
+    print(
+        "  true objects:        %d (%s)"
+        % (summary["objects_true"], ", ".join("%d %s" % (v, k) for k, v in summary["classes_true"].items()))
+    )
     dropped = "" if r["cpm_drop"] is None else ", %d dropped on purpose" % r["cpm_drop"]
-    print("  CPMs:                %d sent, %d received, %.1f objects per CPM on average%s"
-          % (r["cpm_tx"], r["cpm_rx"], summary["objects_per_cpm_mean"] or 0, dropped))
+    print(
+        "  CPMs:                %d sent, %d received, %.1f objects per CPM on average%s"
+        % (r["cpm_tx"], r["cpm_rx"], summary["objects_per_cpm_mean"] or 0, dropped)
+    )
     if variables:
         print("  variables:           %s" % ", ".join("%s = %s" % kv for kv in variables.items()))
-    print("  observations:        %d rows = %d from CPMs + %d from on-board sensors" % (r["observations"], r["observations_v2x"], r["observations_local"]))
+    print(
+        "  observations:        %d rows = %d from CPMs + %d from on-board sensors"
+        % (r["observations"], r["observations_v2x"], r["observations_local"])
+    )
     print("  sources:             " + ", ".join("%s %d" % (k, v) for k, v in summary["sources"].items()))
     a = summary["age_v2x_s"]
     print("  age of CPM objects:  median %s s, 95%% below %s s, longest %s s" % (a["median"], a["p95"], a["max"]))
-    print("  check, CPM objects matched to a true object within 2 cm: %d of %d (largest distance %s m)"
-          % (c["cpm_obj_matched_within_2cm"], c["cpm_obj_rows"], c["cpm_obj_gt_dist_max_m"]))
-    print("  check, received CPMs matched to a sent CPM: %d of %d" % (c["cpm_rx_matched_to_a_sent_cpm"], c["cpm_rx_rows"]))
+    print(
+        "  check, CPM objects matched to a true object within 2 cm: %d of %d (largest distance %s m)"
+        % (c["cpm_obj_matched_within_2cm"], c["cpm_obj_rows"], c["cpm_obj_gt_dist_max_m"])
+    )
+    print(
+        "  check, received CPMs matched to a sent CPM: %d of %d" % (c["cpm_rx_matched_to_a_sent_cpm"], c["cpm_rx_rows"])
+    )
     print("  check, sensor detections with a true state: %d of %d" % (c["local_rows_with_true_state"], c["local_rows"]))
     print("  check, speed components against displacement: median error %s m/s" % c["truth_velocity_error_mps_median"])
     if "cpm_direction_error_if_tenths_of_radian_median_rad" in c:
-        print("  note, direction field of the CPM: median error %s rad if read as tenths of a radian, %s deg if read as tenths of a degree"
-              % (c["cpm_direction_error_if_tenths_of_radian_median_rad"], c["cpm_direction_error_if_tenths_of_degree_median_deg"]))
-    print("  share of CPM objects measured before the reference time: %s" % c["cpm_obj_measured_before_reference_time_share"])
-    print("  CPM objects by origin of the measurement: " + ", ".join("%s %d" % (k, v) for k, v in c["cpm_obj_by_origin"].items()))
+        print(
+            "  note, direction field of the CPM: median error %s rad if read as tenths of a radian, %s deg if read as "
+            "tenths of a degree"
+            % (
+                c["cpm_direction_error_if_tenths_of_radian_median_rad"],
+                c["cpm_direction_error_if_tenths_of_degree_median_deg"],
+            )
+        )
+    print(
+        "  share of CPM objects measured before the reference time: %s"
+        % c["cpm_obj_measured_before_reference_time_share"]
+    )
+    print(
+        "  CPM objects by origin of the measurement: "
+        + ", ".join("%s %d" % (k, v) for k, v in c["cpm_obj_by_origin"].items())
+    )
     total = sum(summary["size_bytes"].values())
     print("  files:               %s (%.1f MB of parquet)" % (out, total / 1e6))
     print("  result:              %s%s" % (summary["result"], "" if not problems else " (" + "; ".join(problems) + ")"))

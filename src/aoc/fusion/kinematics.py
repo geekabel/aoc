@@ -1,4 +1,5 @@
 """The fusion of the positions and the speeds of one real object by covariance intersection."""
+
 from __future__ import annotations
 
 import argparse
@@ -24,9 +25,9 @@ GOLDEN = (np.sqrt(5.0) - 1.0) / 2.0
 class KinematicsModel:
     """How the states of a group are fused."""
 
-    method: str = "ci"                        # "ci", "fast_ci", "independent" or "newest"
-    criterion: str = "det"                    # what the CI weight makes smallest: "det" or "trace"
-    steps: int = 40                           # steps of the search of the weight (40: within 1e-8)
+    method: str = "ci"  # "ci", "fast_ci", "independent" or "newest"
+    criterion: str = "det"  # what the CI weight makes smallest: "det" or "trace"
+    steps: int = 40  # steps of the search of the weight (40: within 1e-8)
 
     def __post_init__(self):
         if self.method not in METHODS:
@@ -41,10 +42,10 @@ class KinematicsModel:
 class FusedStates:
     """The state of each real object of one tick."""
 
-    state: np.ndarray       # shape (g, 4): x, y, vx, vy at the time of the tick
-    cov: np.ndarray         # shape (g, 4, 4): the covariance of the state
-    members: np.ndarray     # shape (n,): the line of ``state`` of each object of the tick
-    n_members: np.ndarray   # shape (g,): how many objects were fused into each line
+    state: np.ndarray  # shape (g, 4): x, y, vx, vy at the time of the tick
+    cov: np.ndarray  # shape (g, 4, 4): the covariance of the state
+    members: np.ndarray  # shape (n,): the line of ``state`` of each object of the tick
+    n_members: np.ndarray  # shape (g,): how many objects were fused into each line
 
     def __len__(self) -> int:
         return len(self.state)
@@ -92,15 +93,20 @@ def _size(p: np.ndarray, criterion: str) -> np.ndarray:
 
 
 def ci_weight(pa, pb, criterion: str = "det", steps: int = 40, checked: bool = False) -> np.ndarray:
-    """The weight of covariance intersection for each pair of covariances: the one that makes the fused covariance smallest by the criterion, by a golden-section
-    search on [0, 1].
+    """The weight of covariance intersection for each pair of covariances: the one that makes the fused covariance
+    smallest by the criterion, by a golden-section search on [0, 1].
     """
     if criterion not in CRITERIA:
         raise ValueError("the criterion must be one of: %s" % ", ".join(CRITERIA))
     pa, pb = np.asarray(pa, dtype=float), np.asarray(pb, dtype=float)
     if pa.ndim == 2:
         pa, pb = pa[None], pb[None]
-    if pa.ndim != 3 or pa.shape != pb.shape or pa.shape[1] != pa.shape[2] or not (np.isfinite(pa).all() and np.isfinite(pb).all()):
+    if (
+        pa.ndim != 3
+        or pa.shape != pb.shape
+        or pa.shape[1] != pa.shape[2]
+        or not (np.isfinite(pa).all() and np.isfinite(pb).all())
+    ):
         raise ValueError("two tables of covariances (n, d, d) of the same shape are needed")
     if not checked:
         _check_covariances(pa)
@@ -117,12 +123,14 @@ def ci_weight(pa, pb, criterion: str = "det", steps: int = 40, checked: bool = F
     c, d = high - GOLDEN * (high - low), low + GOLDEN * (high - low)
     fc, fd = size(c), size(d)
     for _ in range(int(steps)):
-        same = np.isclose(fc, fd, rtol=1e-12, atol=0.0)          # a flat stretch (two equal covariances): the minimum is between c and d
-        left = fc < fd                                            # else it is in [low, d] when True, in [c, high] otherwise
+        same = np.isclose(
+            fc, fd, rtol=1e-12, atol=0.0
+        )  # a flat stretch (two equal covariances): the minimum is between c and d
+        left = fc < fd  # else it is in [low, d] when True, in [c, high] otherwise
         high = np.where(same, d, np.where(left, d, high))
         low = np.where(same, c, np.where(left, low, c))
         c_new, d_new = high - GOLDEN * (high - low), low + GOLDEN * (high - low)
-        f_new = size(np.where(left, c_new, d_new))                # one new point per step; the other one is already known
+        f_new = size(np.where(left, c_new, d_new))  # one new point per step; the other one is already known
         c, d = np.where(left, c_new, d), np.where(left, c, d_new)
         fc, fd = np.where(left, f_new, fd), np.where(left, fc, f_new)
         if same.any():
@@ -130,7 +138,8 @@ def ci_weight(pa, pb, criterion: str = "det", steps: int = 40, checked: bool = F
             fc, fd = np.where(same, size(c_new), fc), np.where(same, size(d_new), fd)
     found = (low + high) / 2.0
     # a minimum at an edge, when the size there is clearly smaller, is taken exactly: the fused covariance is then
-    # one of the two members. When the size is the same everywhere (two equal covariances), the found weight (one half) is kept.
+    # one of the two members. When the size is the same everywhere (two equal covariances), the found weight (one half)
+    # is kept.
     best, size_best = found, size(found)
     for edge in (np.zeros_like(found), np.ones_like(found)):
         size_edge = size(edge)
@@ -139,9 +148,11 @@ def ci_weight(pa, pb, criterion: str = "det", steps: int = 40, checked: bool = F
     return best
 
 
-def covariance_intersection(xa, pa, xb, pb, omega=None, criterion: str = "det", steps: int = 40) -> tuple[np.ndarray, np.ndarray]:
-    """Covariance intersection of two estimates (Julier and Uhlmann, 1997), row by row: P^-1 = w Pa^-1 + (1 - w) Pb^-1. ``omega`` is one weight per row, or None
-    for the best one. Returns (x, P).
+def covariance_intersection(
+    xa, pa, xb, pb, omega=None, criterion: str = "det", steps: int = 40
+) -> tuple[np.ndarray, np.ndarray]:
+    """Covariance intersection of two estimates (Julier and Uhlmann, 1997), row by row: P^-1 = w Pa^-1 + (1 - w) Pb^-1.
+    ``omega`` is one weight per row, or None for the best one. Returns (x, P).
     """
     xa, pa, xb, pb, single = _check_pair(xa, pa, xb, pb)
     if omega is None:
@@ -214,7 +225,12 @@ def fuse_states(aligned: Aligned, groups, model: KinematicsModel | None = None) 
         vector = np.zeros((g, 4))
         np.add.at(vector, members, np.einsum("nij,nj->ni", info, state_in))
         cov = np.linalg.inv(info_sum)
-        return FusedStates(state=np.einsum("gij,gj->gi", cov, vector), cov=(cov + np.swapaxes(cov, 1, 2)) / 2.0, members=members, n_members=n_members)
+        return FusedStates(
+            state=np.einsum("gij,gj->gi", cov, vector),
+            cov=(cov + np.swapaxes(cov, 1, 2)) / 2.0,
+            members=members,
+            n_members=n_members,
+        )
 
     # "ci" and "independent": the members of all groups are taken two at a time, in the order of the rows:
     # the first member of every group, then the second with the result, and so on
@@ -228,8 +244,9 @@ def fuse_states(aligned: Aligned, groups, model: KinematicsModel | None = None) 
         if step == 0:
             state[which], cov[which] = state_in[rows], cov_in[rows]
         elif model.method == "ci":
-            state[which], cov[which] = covariance_intersection(state[which], cov[which], state_in[rows], cov_in[rows],
-                                                               criterion=model.criterion, steps=model.steps)
+            state[which], cov[which] = covariance_intersection(
+                state[which], cov[which], state_in[rows], cov_in[rows], criterion=model.criterion, steps=model.steps
+            )
         else:
             state[which], cov[which] = independent_fusion(state[which], cov[which], state_in[rows], cov_in[rows])
     return FusedStates(state=state, cov=cov, members=members, n_members=n_members)
@@ -253,7 +270,8 @@ def with_states(objects: pd.DataFrame, states: FusedStates) -> pd.DataFrame:
 # Check of a run from the command line
 # ----------------------------------------------------------------------------
 def true_states(aligned: Aligned, members: np.ndarray, g: int, truth: pd.DataFrame) -> np.ndarray:
-    """The true state (x, y, vx, vy) of each group at the time of the tick, NaN when the members do not name one true object.
+    """The true state (x, y, vx, vy) of each group at the time of the tick, NaN when the members do not name one true
+    object.
 
     This reads the ground truth: it is for the checks only.
     """
@@ -269,17 +287,34 @@ def true_states(aligned: Aligned, members: np.ndarray, g: int, truth: pd.DataFra
     return out
 
 
-def check_run(run: Run, association: AssociationConfig | None = None, period: float = 0.1, hold: float | None = None,
-              epsilon: float = 1.5) -> dict:
-    """Fuses the states of every group of every tick with five methods and measures the position error, the share within ``epsilon`` and the NEES against the
-    truth, on the groups of two members or more.
+def check_run(
+    run: Run,
+    association: AssociationConfig | None = None,
+    period: float = 0.1,
+    hold: float | None = None,
+    epsilon: float = 1.5,
+) -> dict:
+    """Fuses the states of every group of every tick with five methods and measures the position error, the share within
+    ``epsilon`` and the NEES against the truth, on the groups of two members or more.
     """
-    methods = {"ci": KinematicsModel("ci", "det"), "ci_trace": KinematicsModel("ci", "trace"), "fast_ci": KinematicsModel("fast_ci"),
-               "independent": KinematicsModel("independent"), "newest": KinematicsModel("newest")}
+    methods = {
+        "ci": KinematicsModel("ci", "det"),
+        "ci_trace": KinematicsModel("ci", "trace"),
+        "fast_ci": KinematicsModel("fast_ci"),
+        "independent": KinematicsModel("independent"),
+        "newest": KinematicsModel("newest"),
+    }
     sums = {name: dict(n=0, se=0.0, within=0, nees=0.0, larger_than_members=0, nees_speed=0.0) for name in methods}
     # what each method promises about the size of the fused covariance, against the covariances of the members
-    promise = {"ci": ("det", "min"), "ci_trace": ("trace", "min"), "independent": ("det", "min"), "fast_ci": ("det", "max")}
-    counts = dict(ticks=0, objects=0, groups=0, groups_of_several=0, without_truth=0, largest_group=0, groups_of_three=0)
+    promise = {
+        "ci": ("det", "min"),
+        "ci_trace": ("trace", "min"),
+        "independent": ("det", "min"),
+        "fast_ci": ("det", "max"),
+    }
+    counts = dict(
+        ticks=0, objects=0, groups=0, groups_of_several=0, without_truth=0, largest_group=0, groups_of_three=0
+    )
     order_shift = 0.0
     start = time.perf_counter()
     for ego in run.egos:
@@ -330,40 +365,75 @@ def check_run(run: Run, association: AssociationConfig | None = None, period: fl
                 if name == "ci":
                     three = known & (n_members >= 3)
                     if three.any():
-                        reverse = Aligned(t=aligned.t, ego=aligned.ego, objects=aligned.objects.iloc[::-1], state=aligned.state[::-1], cov=aligned.cov[::-1])
+                        reverse = Aligned(
+                            t=aligned.t,
+                            ego=aligned.ego,
+                            objects=aligned.objects.iloc[::-1],
+                            state=aligned.state[::-1],
+                            cov=aligned.cov[::-1],
+                        )
                         backwards = fuse_states(reverse, np.asarray(groups)[::-1], model)
                         shift = fused.state[three, :2] - backwards.state[three, :2]
-                        order_shift += float(np.sqrt(np.einsum("ni,nij,nj->n", shift, np.linalg.inv(fused.cov[three][:, :2, :2]), shift)).sum())
+                        order_shift += float(
+                            np.sqrt(
+                                np.einsum("ni,nij,nj->n", shift, np.linalg.inv(fused.cov[three][:, :2, :2]), shift)
+                            ).sum()
+                        )
                         counts["groups_of_three"] += int(three.sum())
     seconds = time.perf_counter() - start
     measures = {}
     for name, s in sums.items():
-        measures[name] = dict(n=s["n"], rmse=round(float(np.sqrt(s["se"] / (2 * s["n"]))), 4) if s["n"] else None,
-                              within=round(s["within"] / s["n"], 4) if s["n"] else None, nees=round(s["nees"] / s["n"], 3) if s["n"] else None,
-                              nees_speed=round(s["nees_speed"] / s["n"], 3) if s["n"] else None, larger_than_members=s["larger_than_members"])
+        measures[name] = dict(
+            n=s["n"],
+            rmse=round(float(np.sqrt(s["se"] / (2 * s["n"]))), 4) if s["n"] else None,
+            within=round(s["within"] / s["n"], 4) if s["n"] else None,
+            nees=round(s["nees"] / s["n"], 3) if s["n"] else None,
+            nees_speed=round(s["nees_speed"] / s["n"], 3) if s["n"] else None,
+            larger_than_members=s["larger_than_members"],
+        )
     problems = ["the run holds no object"] if counts["objects"] == 0 else []
-    texts = {"ci": "%d fused covariances have a larger determinant than the smallest member covariance",
-             "ci_trace": "%d fused covariances have a larger trace than the smallest member covariance",
-             "independent": "%d fused covariances have a larger determinant than the smallest member covariance",
-             "fast_ci": "%d fused covariances have a larger determinant than the largest member covariance"}
+    texts = {
+        "ci": "%d fused covariances have a larger determinant than the smallest member covariance",
+        "ci_trace": "%d fused covariances have a larger trace than the smallest member covariance",
+        "independent": "%d fused covariances have a larger determinant than the smallest member covariance",
+        "fast_ci": "%d fused covariances have a larger determinant than the largest member covariance",
+    }
     for name, text in texts.items():
         if measures[name]["larger_than_members"]:
             problems.append("%s: %s" % (name, text % measures[name]["larger_than_members"]))
     if measures["ci"]["n"] and measures["ci"]["nees"] > measures["newest"]["nees"] + 0.1:
-        problems.append("covariance intersection is more sure than its members: NEES %.2f against %.2f for the newest member alone"
-                        % (measures["ci"]["nees"], measures["newest"]["nees"]))
+        problems.append(
+            "covariance intersection is more sure than its members: NEES %.2f against %.2f for the newest member alone"
+            % (measures["ci"]["nees"], measures["newest"]["nees"])
+        )
     order = round(order_shift / counts["groups_of_three"], 4) if counts["groups_of_three"] else None
-    return dict(**counts, hold=hold, seconds=round(seconds, 1), measures=measures, order_shift=order, problems=problems,
-                result="PASS" if not problems else "FAIL")
+    return dict(
+        **counts,
+        hold=hold,
+        seconds=round(seconds, 1),
+        measures=measures,
+        order_shift=order,
+        problems=problems,
+        result="PASS" if not problems else "FAIL",
+    )
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Fuse the places and the speeds of the objects of each group of an exported run, with covariance "
-                                             "intersection and three other methods, and measure them against the truth.")
+    ap = argparse.ArgumentParser(
+        description="Fuse the places and the speeds of the objects of each group of an exported run, with covariance "
+        "intersection and three other methods, and measure them against the truth."
+    )
     ap.add_argument("run_dir", help="folder with observations.parquet and truth.parquet (written by aoc-export)")
-    ap.add_argument("--hold", type=float, default=None,
-                    help="forget a received object when it is older than this value in s (default: keep it until the end of the run)")
-    ap.add_argument("--drop-unmatched", action="store_true", help="leave out the rows without a true object or without a time")
+    ap.add_argument(
+        "--hold",
+        type=float,
+        default=None,
+        help="forget a received object when it is older than this value in s (default: keep it until the end of the "
+        "run)",
+    )
+    ap.add_argument(
+        "--drop-unmatched", action="store_true", help="leave out the rows without a true object or without a time"
+    )
     args = ap.parse_args(argv)
     try:
         if args.hold is not None and not args.hold > 0.0:
@@ -376,23 +446,51 @@ def main(argv=None) -> int:
 
     number = lambda value, digits=3: "none" if value is None else ("%%.%df" % digits) % value
     percent = lambda value: "none" if value is None else "%.1f%%" % (100.0 * value)
-    labels = {"ci": "covariance intersection, determinant", "ci_trace": "covariance intersection, trace", "fast_ci": "fast covariance intersection",
-              "independent": "independent (Kalman)", "newest": "newest member alone"}
+    labels = {
+        "ci": "covariance intersection, determinant",
+        "ci_trace": "covariance intersection, trace",
+        "fast_ci": "fast covariance intersection",
+        "independent": "independent (Kalman)",
+        "newest": "newest member alone",
+    }
     print("B7 KINEMATICS CHECK")
     print("  run:                 %s" % run.info.get("run_id", os.path.abspath(args.run_dir)))
-    print("  memory:              a received object is %s"
-          % ("kept until the end of the run, however old" if args.hold is None else "forgotten when it is older than %g s" % args.hold))
-    print("  objects:             %d in %d ticks of %d vehicles, in %d groups, in %.1f s" % (c["objects"], c["ticks"], len(run.egos), c["groups"], c["seconds"]))
-    print("  groups of several:   %d (largest %d members); without one true object: %d" % (c["groups_of_several"], c["largest_group"], c["without_truth"]))
+    print(
+        "  memory:              a received object is %s"
+        % (
+            "kept until the end of the run, however old"
+            if args.hold is None
+            else "forgotten when it is older than %g s" % args.hold
+        )
+    )
+    print(
+        "  objects:             %d in %d ticks of %d vehicles, in %d groups, in %.1f s"
+        % (c["objects"], c["ticks"], len(run.egos), c["groups"], c["seconds"])
+    )
+    print(
+        "  groups of several:   %d (largest %d members); without one true object: %d"
+        % (c["groups_of_several"], c["largest_group"], c["without_truth"])
+    )
     print("  on the groups of two members or more (true place and speed at the time of the tick; RMSE per axis):")
     print("      %-40s %10s %12s %10s %12s" % ("", "RMSE (m)", "within 1.5 m", "NEES xy", "NEES speed"))
     for name in ("newest", "independent", "fast_ci", "ci_trace", "ci"):
         m = c["measures"][name]
-        print("      %-40s %10s %12s %10s %12s" % (labels[name], number(m["rmse"]), percent(m["within"]), number(m["nees"], 2), number(m["nees_speed"], 2)))
-    print("  NEES: 2 when the covariance is right, below 2 when it is larger than needed (safe), above 2 when it is too sure")
-    print("  order of the members:  %d groups of three or more; fused the other way round, the place moves by %s of its uncertainty on average"
-          % (c["groups_of_three"], number(c["order_shift"], 2)))
-    print("  result:              %s%s" % (c["result"], "" if not c["problems"] else " (" + "; ".join(c["problems"]) + ")"))
+        print(
+            "      %-40s %10s %12s %10s %12s"
+            % (labels[name], number(m["rmse"]), percent(m["within"]), number(m["nees"], 2), number(m["nees_speed"], 2))
+        )
+    print(
+        "  NEES: 2 when the covariance is right, below 2 when it is larger than needed (safe), above 2 when it is too "
+        "sure"
+    )
+    print(
+        "  order of the members:  %d groups of three or more; fused the other way round, the place moves by %s of its "
+        "uncertainty on average" % (c["groups_of_three"], number(c["order_shift"], 2))
+    )
+    print(
+        "  result:              %s%s"
+        % (c["result"], "" if not c["problems"] else " (" + "; ".join(c["problems"]) + ")")
+    )
     return 0 if not c["problems"] else 3
 
 

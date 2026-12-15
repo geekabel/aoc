@@ -1,4 +1,5 @@
 """Association: which objects of a tick, from the sensors and the received CPMs, are the same real object."""
+
 from __future__ import annotations
 
 import argparse
@@ -17,8 +18,8 @@ from .alignment import Aligned, align
 from .noise import NoiseModel
 from .replay import Run, load_run
 
-_BIG = 1.0e9          # cost of a match that is not allowed
-_FLOOR = 1.0e-6       # smallest variance of a pair (1 mm, 1 mm/s): keeps an exact estimate usable
+_BIG = 1.0e9  # cost of a match that is not allowed
+_FLOOR = 1.0e-6  # smallest variance of a pair (1 mm, 1 mm/s): keeps an exact estimate usable
 
 
 @functools.lru_cache(maxsize=None)
@@ -34,14 +35,14 @@ DISTANCES = ("mahalanobis", "likelihood", "euclidean")
 class AssociationConfig:
     """Settings of the association."""
 
-    method: str = "greedy"                    # "greedy" (adapted greedy algorithm) or "sensorwise" (one source after the other)
-    distance: str = "likelihood"              # "likelihood", "mahalanobis" or "euclidean"
-    gate_probability: float = 0.99            # a true match passes the gate with this probability
-    coincidence_test: bool = True             # a match must also be more likely than a chance meeting
-    euclidean_limit: float = 2.0              # largest distance (m) of a match with "euclidean"
-    use_velocity: bool = False                # compare the speeds too, not only the positions
-    density_position: float = 0.01            # chance objects per m2, for the coincidence test
-    density_velocity: float = 0.03            # the same per (m/s)2, with use_velocity
+    method: str = "greedy"  # "greedy" (adapted greedy algorithm) or "sensorwise" (one source after the other)
+    distance: str = "likelihood"  # "likelihood", "mahalanobis" or "euclidean"
+    gate_probability: float = 0.99  # a true match passes the gate with this probability
+    coincidence_test: bool = True  # a match must also be more likely than a chance meeting
+    euclidean_limit: float = 2.0  # largest distance (m) of a match with "euclidean"
+    use_velocity: bool = False  # compare the speeds too, not only the positions
+    density_position: float = 0.01  # chance objects per m2, for the coincidence test
+    density_velocity: float = 0.03  # the same per (m/s)2, with use_velocity
 
     def __post_init__(self):
         if self.method not in METHODS:
@@ -77,10 +78,11 @@ def _with_floor(cov: np.ndarray) -> np.ndarray:
     return cov
 
 
-def pair_costs(state_a: np.ndarray, cov_a: np.ndarray, state_b: np.ndarray, cov_b: np.ndarray,
-               config: AssociationConfig) -> tuple[np.ndarray, np.ndarray]:
-    """Compares every object of list a with every object of list b: the squared Mahalanobis distance and the cost d2 + ln det(2 pi S) + 2 ln(density), negative
-    when the match beats a coincidence. Both of shape (len(a), len(b)).
+def pair_costs(
+    state_a: np.ndarray, cov_a: np.ndarray, state_b: np.ndarray, cov_b: np.ndarray, config: AssociationConfig
+) -> tuple[np.ndarray, np.ndarray]:
+    """Compares every object of list a with every object of list b: the squared Mahalanobis distance and the cost d2 +
+    ln det(2 pi S) + 2 ln(density), negative when the match beats a coincidence. Both of shape (len(a), len(b)).
     """
     dx = state_a[:, None, 0] - state_b[None, :, 0]
     dy = state_a[:, None, 1] - state_b[None, :, 1]
@@ -123,14 +125,18 @@ def allowed_pairs(distance: np.ndarray, cost: np.ndarray, config: AssociationCon
 
 
 def best_matches(distance: np.ndarray, cost: np.ndarray, gate: float) -> list[tuple[int, int]]:
-    """The best global choice of matches between rows and columns: a match needs a distance inside the gate and a negative cost; each row and column is used once."""
+    """The best global choice of matches between rows and columns: a match needs a distance inside the gate and a
+    negative cost; each row and column is used once.
+    """
     if distance.size == 0:
         return []
     return _assign(cost, (distance <= gate) & (cost < 0.0))
 
 
 def _assign(cost: np.ndarray, allowed: np.ndarray) -> list[tuple[int, int]]:
-    """The allowed matches with the lowest total cost. A column without a match costs as much as the best possible match."""
+    """The allowed matches with the lowest total cost. A column without a match costs as much as the best possible
+    match.
+    """
     n_rows, n_cols = cost.shape
     if n_rows == 0 or n_cols == 0 or not allowed.any():
         return []
@@ -138,7 +144,7 @@ def _assign(cost: np.ndarray, allowed: np.ndarray) -> list[tuple[int, int]]:
     shift = float(cost[allowed].max()) + 1.0 if (cost[allowed] >= 0.0).any() else 0.0
     table = np.full((n_rows + n_cols, n_cols), _BIG)
     table[:n_rows][allowed] = cost[allowed] - shift
-    table[n_rows + np.arange(n_cols), np.arange(n_cols)] = 0.0          # "no match" for each column
+    table[n_rows + np.arange(n_cols), np.arange(n_cols)] = 0.0  # "no match" for each column
     rows, cols = linear_sum_assignment(table)
     return [(int(r), int(c)) for r, c in zip(rows, cols) if r < n_rows and allowed[r, c]]
 
@@ -158,8 +164,8 @@ def _first_seen_numbers(labels: np.ndarray) -> np.ndarray:
 
 
 def greedy_groups(aligned: Aligned, config: AssociationConfig | None = None) -> np.ndarray:
-    """The adapted greedy algorithm of Wolf et al. (FUSION 2023, Algorithm 1): the pairs are taken from the closest, two groups
-    can be merged, a group never holds two objects of one source.
+    """The adapted greedy algorithm of Wolf et al. (FUSION 2023, Algorithm 1): the pairs are taken from the closest, two
+    groups can be merged, a group never holds two objects of one source.
 
     The distance is the one of ``config.distance`` instead of the Euclidean one of the paper.
     """
@@ -181,21 +187,21 @@ def greedy_groups(aligned: Aligned, config: AssociationConfig | None = None) -> 
         distance, cost = pair_costs(state, cov, state, cov, config)
         valid = allowed_pairs(distance, cost, config)
         rank = distance if config.distance == "mahalanobis" else cost
-    valid &= np.tri(n, k=-1, dtype=bool)                          # each pair once: the lower triangle, as in the paper
-    valid &= source_id[:, None] != source_id[None, :]             # never two objects of one source
+    valid &= np.tri(n, k=-1, dtype=bool)  # each pair once: the lower triangle, as in the paper
+    valid &= source_id[:, None] != source_id[None, :]  # never two objects of one source
 
     rows, cols = np.nonzero(valid)
-    order = np.lexsort((cols, rows, rank[rows, cols]))            # by distance; equal distances by position in the list
+    order = np.lexsort((cols, rows, rank[rows, cols]))  # by distance; equal distances by position in the list
     rows, cols = rows[order], cols[order]
 
     # step 3
-    group = np.zeros(n, dtype=np.int64)                           # 0 = alone
+    group = np.zeros(n, dtype=np.int64)  # 0 = alone
     members: dict[int, list[int]] = {}
     sources: dict[int, set[int]] = {}
     next_group = 1
     for r, c in zip(rows.tolist(), cols.tolist()):
         if not valid[r, c]:
-            continue                                              # removed by an earlier pair
+            continue  # removed by an earlier pair
         gr, gc = int(group[r]), int(group[c])
         if gr == 0 and gc == 0:
             group[r] = group[c] = next_group
@@ -213,7 +219,7 @@ def greedy_groups(aligned: Aligned, config: AssociationConfig | None = None) -> 
                 members[gr].append(c)
                 sources[gr].add(int(source_id[c]))
         elif gr != gc and sources[gr].isdisjoint(sources[gc]):
-            group[members[gc]] = gr                               # the added step: merge the two groups
+            group[members[gc]] = gr  # the added step: merge the two groups
             members[gr].extend(members.pop(gc))
             sources[gr] |= sources.pop(gc)
         valid[r, source_id == source_id[c]] = False
@@ -225,8 +231,8 @@ def greedy_groups(aligned: Aligned, config: AssociationConfig | None = None) -> 
 
 
 def sensorwise_groups(aligned: Aligned, config: AssociationConfig | None = None) -> np.ndarray:
-    """The sources one after the other: the objects of each source are matched to the open groups by the Hungarian method on the likelihood cost; an object without
-    a match opens a group.
+    """The sources one after the other: the objects of each source are matched to the open groups by the Hungarian
+    method on the likelihood cost; an object without a match opens a group.
     """
     config = config or AssociationConfig()
     n = len(aligned)
@@ -239,7 +245,7 @@ def sensorwise_groups(aligned: Aligned, config: AssociationConfig | None = None)
         raise ValueError("every object needs a source name")
     usable = can_match(cov, config) if config.coincidence_test else np.ones(n, dtype=bool)
     n_groups = 0
-    placed = np.zeros(0, dtype=np.int64)                       # usable objects that are already in a group
+    placed = np.zeros(0, dtype=np.int64)  # usable objects that are already in a group
     for name in source_order(aligned.objects):
         members = np.flatnonzero(source == name)
         open_members = members[usable[members]]
@@ -250,7 +256,7 @@ def sensorwise_groups(aligned: Aligned, config: AssociationConfig | None = None)
             if allowed.any():
                 # one line per group: the lowest cost over its members
                 group_of = groups[placed]
-                ids, first = np.unique(group_of, return_index=True)        # placed is kept sorted by group
+                ids, first = np.unique(group_of, return_index=True)  # placed is kept sorted by group
                 cost = np.where(allowed, cost, np.inf)
                 per_group = np.minimum.reduceat(cost, first, axis=0)
                 finite = np.isfinite(per_group)
@@ -296,13 +302,21 @@ def oracle_groups(aligned: Aligned) -> np.ndarray:
 # ----------------------------------------------------------------------------
 # Quality of an association, measured with the ground truth
 # ----------------------------------------------------------------------------
-_COUNTS = ("same_group", "same_group_true", "same_truth", "same_truth_found", "fresh_same_truth", "fresh_same_truth_found",
-           "recent_same_truth", "recent_same_truth_found")
+_COUNTS = (
+    "same_group",
+    "same_group_true",
+    "same_truth",
+    "same_truth_found",
+    "fresh_same_truth",
+    "fresh_same_truth_found",
+    "recent_same_truth",
+    "recent_same_truth_found",
+)
 
 
 def pair_counts(aligned: Aligned, groups: np.ndarray, fresh_age: float = 0.5, recent_age: float = 1.0) -> dict:
-    """Counts the pairs of objects of one tick against the ground truth: put together, put together and true, true, true and found, and the same for the fresh and
-    the recent pairs.
+    """Counts the pairs of objects of one tick against the ground truth: put together, put together and true, true, true
+    and found, and the same for the fresh and the recent pairs.
     """
     objects = aligned.objects
     n = len(objects)
@@ -330,9 +344,17 @@ def pair_counts(aligned: Aligned, groups: np.ndarray, fresh_age: float = 0.5, re
     return out
 
 
-def check_run(run: Run, config: AssociationConfig | None = None, period: float = 0.1, hold: float | None = None,
-              fresh_age: float = 0.5, recent_age: float = 1.0) -> dict:
-    """Aligns and associates every tick of every vehicle of a run and measures the precision and the recall (fresh and recent) against the ground truth."""
+def check_run(
+    run: Run,
+    config: AssociationConfig | None = None,
+    period: float = 0.1,
+    hold: float | None = None,
+    fresh_age: float = 0.5,
+    recent_age: float = 1.0,
+) -> dict:
+    """Aligns and associates every tick of every vehicle of a run and measures the precision and the recall (fresh and
+    recent) against the ground truth.
+    """
     config = config or AssociationConfig()
     total = dict.fromkeys(_COUNTS, 0)
     ticks = n_objects = n_groups = n_alone = same_source_twice = 0
@@ -355,8 +377,14 @@ def check_run(run: Run, config: AssociationConfig | None = None, period: float =
         return total[part] / total[whole] if total[whole] else None
 
     out = dict(total)
-    out.update(ticks=ticks, objects=n_objects, groups=n_groups, groups_with_one_object=n_alone, seconds=round(time.perf_counter() - start, 1),
-               same_source_twice_in_a_group=same_source_twice)
+    out.update(
+        ticks=ticks,
+        objects=n_objects,
+        groups=n_groups,
+        groups_with_one_object=n_alone,
+        seconds=round(time.perf_counter() - start, 1),
+        same_source_twice_in_a_group=same_source_twice,
+    )
     precision, fresh = ratio("same_group_true", "same_group"), ratio("fresh_same_truth_found", "fresh_same_truth")
     recent, everything = ratio("recent_same_truth_found", "recent_same_truth"), ratio("same_truth_found", "same_truth")
     problems = []
@@ -372,7 +400,12 @@ def check_run(run: Run, config: AssociationConfig | None = None, period: float =
         problems.append("more than 5%% of the pairs of one real object younger than %g s are missed" % fresh_age)
     if recent is not None and recent < 0.90:
         problems.append("more than 10%% of the pairs of one real object younger than %g s are missed" % recent_age)
-    for name, value in (("precision", precision), ("recall_fresh", fresh), ("recall_recent", recent), ("recall_all_ages", everything)):
+    for name, value in (
+        ("precision", precision),
+        ("recall_fresh", fresh),
+        ("recall_recent", recent),
+        ("recall_all_ages", everything),
+    ):
         out[name] = None if value is None else round(value, 4)
     out["problems"] = problems
     out["result"] = "PASS" if not problems else "FAIL"
@@ -380,23 +413,50 @@ def check_run(run: Run, config: AssociationConfig | None = None, period: float =
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Align and associate every tick of an exported run, and compare the result with the ground truth.")
+    ap = argparse.ArgumentParser(
+        description="Align and associate every tick of an exported run, and compare the result with the ground truth."
+    )
     ap.add_argument("run_dir", help="folder with observations.parquet and truth.parquet (written by aoc-export)")
-    ap.add_argument("--method", choices=METHODS, default="greedy", help="greedy: the adapted greedy algorithm (default); sensorwise")
-    ap.add_argument("--distance", choices=DISTANCES, default="likelihood", help="distance of the greedy algorithm (default likelihood)")
+    ap.add_argument(
+        "--method", choices=METHODS, default="greedy", help="greedy: the adapted greedy algorithm (default); sensorwise"
+    )
+    ap.add_argument(
+        "--distance",
+        choices=DISTANCES,
+        default="likelihood",
+        help="distance of the greedy algorithm (default likelihood)",
+    )
     ap.add_argument("--no-coincidence-test", action="store_true", help="allow a match on the gate alone")
-    ap.add_argument("--euclidean-limit", type=float, default=2.0, help="largest distance of a match in m with --distance euclidean (default 2)")
+    ap.add_argument(
+        "--euclidean-limit",
+        type=float,
+        default=2.0,
+        help="largest distance of a match in m with --distance euclidean (default 2)",
+    )
     ap.add_argument("--seed", type=int, default=0, help="seed of the noise (default 0)")
-    ap.add_argument("--gate", type=float, default=0.99, help="probability that a true match passes the gate (default 0.99)")
+    ap.add_argument(
+        "--gate", type=float, default=0.99, help="probability that a true match passes the gate (default 0.99)"
+    )
     ap.add_argument("--with-speed", action="store_true", help="compare positions and speeds (default: positions only)")
-    ap.add_argument("--hold", type=float, default=None, help="forget a CPM object older than this many seconds (default: never)")
-    ap.add_argument("--drop-unmatched", action="store_true", help="leave out the rows without a true object or without a time")
+    ap.add_argument(
+        "--hold", type=float, default=None, help="forget a CPM object older than this many seconds (default: never)"
+    )
+    ap.add_argument(
+        "--drop-unmatched", action="store_true", help="leave out the rows without a true object or without a time"
+    )
     args = ap.parse_args(argv)
     try:
-        config = AssociationConfig(method=args.method, distance=args.distance, gate_probability=args.gate,
-                                   coincidence_test=not args.no_coincidence_test, euclidean_limit=args.euclidean_limit,
-                                   use_velocity=args.with_speed)
-        run = load_run(args.run_dir, noise=NoiseModel(seed=args.seed), missing="drop" if args.drop_unmatched else "raise")
+        config = AssociationConfig(
+            method=args.method,
+            distance=args.distance,
+            gate_probability=args.gate,
+            coincidence_test=not args.no_coincidence_test,
+            euclidean_limit=args.euclidean_limit,
+            use_velocity=args.with_speed,
+        )
+        run = load_run(
+            args.run_dir, noise=NoiseModel(seed=args.seed), missing="drop" if args.drop_unmatched else "raise"
+        )
         c = check_run(run, config, hold=args.hold)
     except (FileNotFoundError, ValueError) as err:
         print("ERROR: %s" % err, file=sys.stderr)
@@ -410,21 +470,47 @@ def main(argv=None) -> int:
     elif config.distance == "euclidean":
         how = "greedy, Euclidean distance up to %g m" % config.euclidean_limit
     else:
-        how = "greedy, %s distance, gate %.2f%s" % (config.distance.capitalize() if config.distance == "mahalanobis" else config.distance,
-                                                   config.gate_probability, ", coincidence test" if config.coincidence_test else "")
+        how = "greedy, %s distance, gate %.2f%s" % (
+            config.distance.capitalize() if config.distance == "mahalanobis" else config.distance,
+            config.gate_probability,
+            ", coincidence test" if config.coincidence_test else "",
+        )
     print("B3 ASSOCIATION CHECK")
     print("  run:                 %s" % run.info.get("run_id", os.path.abspath(args.run_dir)))
     print("  method:              %s" % how)
-    print("  settings:            %s, seed %d, hold %s"
-          % ("position and speed" if config.use_velocity else "position only", args.seed, "none" if args.hold is None else "%g s" % args.hold))
+    print(
+        "  settings:            %s, seed %d, hold %s"
+        % (
+            "position and speed" if config.use_velocity else "position only",
+            args.seed,
+            "none" if args.hold is None else "%g s" % args.hold,
+        )
+    )
     print("  ticks:               %d ticks of %d vehicles in %.1f s" % (c["ticks"], len(run.egos), c["seconds"]))
-    print("  per tick, average:   %.1f objects in %.1f groups, %.1f groups with one object"
-          % (c["objects"] / max(c["ticks"], 1), c["groups"] / max(c["ticks"], 1), c["groups_with_one_object"] / max(c["ticks"], 1)))
-    print("  matches that join one real object:                        %s" % share(c["same_group_true"], c["same_group"]))
-    print("  pairs of one real object, both younger than 0.5 s, found: %s" % share(c["fresh_same_truth_found"], c["fresh_same_truth"]))
-    print("  pairs of one real object, both younger than 1 s, found:   %s" % share(c["recent_same_truth_found"], c["recent_same_truth"]))
+    print(
+        "  per tick, average:   %.1f objects in %.1f groups, %.1f groups with one object"
+        % (
+            c["objects"] / max(c["ticks"], 1),
+            c["groups"] / max(c["ticks"], 1),
+            c["groups_with_one_object"] / max(c["ticks"], 1),
+        )
+    )
+    print(
+        "  matches that join one real object:                        %s" % share(c["same_group_true"], c["same_group"])
+    )
+    print(
+        "  pairs of one real object, both younger than 0.5 s, found: %s"
+        % share(c["fresh_same_truth_found"], c["fresh_same_truth"])
+    )
+    print(
+        "  pairs of one real object, both younger than 1 s, found:   %s"
+        % share(c["recent_same_truth_found"], c["recent_same_truth"])
+    )
     print("  groups with two objects of one source:                    %d" % c["same_source_twice_in_a_group"])
-    print("  result:              %s%s" % (c["result"], "" if not c["problems"] else " (" + "; ".join(c["problems"]) + ")"))
+    print(
+        "  result:              %s%s"
+        % (c["result"], "" if not c["problems"] else " (" + "; ".join(c["problems"]) + ")")
+    )
     return 0 if not c["problems"] else 3
 
 

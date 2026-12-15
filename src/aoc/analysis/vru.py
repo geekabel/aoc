@@ -1,4 +1,5 @@
 """The occluded-VRU runs: read the exported runs and check that the occlusion event is in the logs."""
+
 from __future__ import annotations
 
 import argparse
@@ -12,11 +13,11 @@ import pandas as pd
 HELPERS = ("helper_a", "helper_b", "helper_c")
 PILOT_HELPERS = (1, 2, 3)
 PILOT_SEEDS = 2
-MIN_GAP = 1.5        # s: a shorter gap is not an occlusion, a sensor blink at most
-MAX_GAP = 6.0        # s: a longer gap means the ego never had the pedestrian at the crossing
+MIN_GAP = 1.5  # s: a shorter gap is not an occlusion, a sensor blink at most
+MAX_GAP = 6.0  # s: a longer gap means the ego never had the pedestrian at the crossing
 LOST_WITHIN = 100.0  # m: distance ego-pedestrian when the ego loses it (the lidar range)
-SEEN_WITHIN = 40.0   # m: distance when the ego sees it again (it comes out from behind the truck)
-HELPER_SHARE = 0.8   # share of the steps of the gap at which a helper must see the pedestrian
+SEEN_WITHIN = 40.0  # m: distance when the ego sees it again (it comes out from behind the truck)
+HELPER_SHARE = 0.8  # share of the steps of the gap at which a helper must see the pedestrian
 
 
 def find_runs(root: str | os.PathLike) -> list[str]:
@@ -80,8 +81,16 @@ def read_vru_run(folder: str | os.PathLike, ego: str = "ego") -> dict:
         info = json.load(fh)
     variables = info.get("variables") or {}
     helpers = variables.get("helpers")
-    out = dict(folder=folder, run_id=info.get("run_id", ""), config=info.get("config", ""), seed=info.get("seed"),
-               helpers=None if helpers is None else int(helpers), ego=ego, checks={}, notes=[])
+    out = dict(
+        folder=folder,
+        run_id=info.get("run_id", ""),
+        config=info.get("config", ""),
+        seed=info.get("seed"),
+        helpers=None if helpers is None else int(helpers),
+        ego=ego,
+        checks={},
+        notes=[],
+    )
     truth = pd.read_parquet(os.path.join(folder, "truth.parquet"))
     obs = pd.read_parquet(os.path.join(folder, "observations.parquet"))
     tx_path = os.path.join(folder, "cpm_tx.parquet")
@@ -108,7 +117,11 @@ def read_vru_run(folder: str | os.PathLike, ego: str = "ego") -> dict:
     ego_local = local[local["rx_station"] == ego]
     ego_times = ego_local["t_sim"].to_numpy(float)
     out["ego_first"] = None if ego_local.empty else float(ego_times.min())
-    out["ego_first_sensors"] = sorted(ego_local.loc[ego_local["t_sim"] == out["ego_first"], "sensor"].astype(str).unique().tolist()) if not ego_local.empty else []
+    out["ego_first_sensors"] = (
+        sorted(ego_local.loc[ego_local["t_sim"] == out["ego_first"], "sensor"].astype(str).unique().tolist())
+        if not ego_local.empty
+        else []
+    )
     out["ego_steps"] = int(np.unique(ego_times).size)
     checks["ego_sees_pedestrian"] = not ego_local.empty
     gap = first_gap(ego_times, MIN_GAP)
@@ -118,13 +131,19 @@ def read_vru_run(folder: str | os.PathLike, ego: str = "ego") -> dict:
         out["gap"] = round(gap[1] - gap[0], 3)
         out["lost_distance"] = distance_at(truth, ego, ped, gap[0])
         out["seen_again_distance"] = distance_at(truth, ego, ped, gap[1])
-        out["seen_again_sensors"] = sorted(ego_local.loc[ego_local["t_sim"] == gap[1], "sensor"].astype(str).unique().tolist())
+        out["seen_again_sensors"] = sorted(
+            ego_local.loc[ego_local["t_sim"] == gap[1], "sensor"].astype(str).unique().tolist()
+        )
     checks["occlusion_gap"] = gap is not None and MIN_GAP <= out["gap"] <= MAX_GAP
-    checks["lost_within_range"] = gap is not None and out["lost_distance"] is not None and out["lost_distance"] <= LOST_WITHIN
-    checks["seen_again_close"] = gap is not None and out["seen_again_distance"] is not None and out["seen_again_distance"] <= SEEN_WITHIN
+    checks["lost_within_range"] = (
+        gap is not None and out["lost_distance"] is not None and out["lost_distance"] <= LOST_WITHIN
+    )
+    checks["seen_again_close"] = (
+        gap is not None and out["seen_again_distance"] is not None and out["seen_again_distance"] <= SEEN_WITHIN
+    )
 
     # the cars that see the pedestrian during the gap, and the CPMs the ego receives then
-    configured = HELPERS if out["helpers"] is None else HELPERS[:out["helpers"]]
+    configured = HELPERS if out["helpers"] is None else HELPERS[: out["helpers"]]
     out["configured_helpers"] = list(configured)
     out["helpers_seeing"] = {}
     out["cpm_in_gap"] = {}
@@ -146,8 +165,9 @@ def read_vru_run(folder: str | os.PathLike, ego: str = "ego") -> dict:
             out["first_cpm_age"] = float(first["age"])
             out["first_cpm_from"] = str(first["tx_station"])
             out["cpm_classes"] = sorted(rx["class"].astype(str).unique().tolist())
-    checks["helper_sees_in_gap"] = any(n >= HELPER_SHARE * total for who, (n, total) in out["helpers_seeing"].items()
-                                       if total and who in configured)
+    checks["helper_sees_in_gap"] = any(
+        n >= HELPER_SHARE * total for who, (n, total) in out["helpers_seeing"].items() if total and who in configured
+    )
     checks["cpm_received_in_gap"] = bool(out["cpm_in_gap"])
     checks["cpm_class_pedestrian"] = not out["cpm_in_gap"] or out["cpm_classes"] == ["pedestrian"]
 
@@ -158,7 +178,7 @@ def read_vru_run(folder: str | os.PathLike, ego: str = "ego") -> dict:
     out["other_senders"] = [s for s in senders if s not in configured]
     checks["senders_are_helpers"] = not out["other_senders"]
     if out["helpers"] is not None:
-        off = HELPERS[out["helpers"]:]
+        off = HELPERS[out["helpers"] :]
         sent_by_off = [] if tx is None else sorted(tx.loc[tx["tx_id"].isin(off), "tx_id"].astype(str).unique().tolist())
         out["sent_by_off"] = sent_by_off
         checks["helpers_as_configured"] = not sent_by_off
@@ -183,32 +203,64 @@ def format_run(r: dict) -> str:
     if "pedestrian" not in r:
         lines.append("  no pedestrian in the truth")
         return "\n".join(lines)
-    lines.append("  pedestrian %s: in the truth from %.1f to %.1f s; first seen by a car at %s (%s)"
-                 % (r["pedestrian"], r["ped_from"], r["ped_to"],
-                    "never" if r["appears"] is None else "%.1f s" % r["appears"], r["first_seen_by"] or "-"))
+    lines.append(
+        "  pedestrian %s: in the truth from %.1f to %.1f s; first seen by a car at %s (%s)"
+        % (
+            r["pedestrian"],
+            r["ped_from"],
+            r["ped_to"],
+            "never" if r["appears"] is None else "%.1f s" % r["appears"],
+            r["first_seen_by"] or "-",
+        )
+    )
     if r["ego_first"] is None:
         lines.append("  %s: never sees it with its own sensors" % r["ego"])
     else:
-        lines.append("  %s: sees it at %.1f s (%s), %d steps in all" % (r["ego"], r["ego_first"], ", ".join(r["ego_first_sensors"]), r["ego_steps"]))
+        lines.append(
+            "  %s: sees it at %.1f s (%s), %d steps in all"
+            % (r["ego"], r["ego_first"], ", ".join(r["ego_first_sensors"]), r["ego_steps"])
+        )
         if r["gap"] is None:
             lines.append("  %s: no gap in its own detections" % r["ego"])
         else:
-            lines.append("  %s: loses it at %.1f s (%s m), sees it again at %.1f s (%s m, %s): gap %.1f s"
-                         % (r["ego"], r["lost"], fmt_m(r.get("lost_distance")), r["seen_again"], fmt_m(r.get("seen_again_distance")),
-                            ", ".join(r.get("seen_again_sensors", [])), r["gap"]))
+            lines.append(
+                "  %s: loses it at %.1f s (%s m), sees it again at %.1f s (%s m, %s): gap %.1f s"
+                % (
+                    r["ego"],
+                    r["lost"],
+                    fmt_m(r.get("lost_distance")),
+                    r["seen_again"],
+                    fmt_m(r.get("seen_again_distance")),
+                    ", ".join(r.get("seen_again_sensors", [])),
+                    r["gap"],
+                )
+            )
             if r["helpers_seeing"]:
-                seeing = ", ".join("%s (%d of %d steps)" % (k, n, tot) for k, (n, tot) in sorted(r["helpers_seeing"].items()))
+                seeing = ", ".join(
+                    "%s (%d of %d steps)" % (k, n, tot) for k, (n, tot) in sorted(r["helpers_seeing"].items())
+                )
                 lines.append("  cars that see it during the gap: " + seeing)
             else:
                 lines.append("  no other car sees it during the gap")
             if r["cpm_in_gap"]:
-                lines.append("  CPM rows about it received by %s during the gap: %s; the first at %.1f s from %s, age %.3f s; class %s"
-                             % (r["ego"], ", ".join("%d from %s" % (n, k) for k, n in sorted(r["cpm_in_gap"].items())),
-                                r["first_cpm_in_gap"], r["first_cpm_from"], r["first_cpm_age"], ", ".join(r["cpm_classes"]) or "-"))
+                lines.append(
+                    "  CPM rows about it received by %s during the gap: %s; the first at %.1f s from %s, age %.3f s; "
+                    "class %s"
+                    % (
+                        r["ego"],
+                        ", ".join("%d from %s" % (n, k) for k, n in sorted(r["cpm_in_gap"].items())),
+                        r["first_cpm_in_gap"],
+                        r["first_cpm_from"],
+                        r["first_cpm_age"],
+                        ", ".join(r["cpm_classes"]) or "-",
+                    )
+                )
             else:
                 lines.append("  no CPM row about it received by %s during the gap" % r["ego"])
-    lines.append("  senders of CPMs about it over the run: %s (configured helpers: %s)"
-                 % (", ".join(r["senders"]) or "none", ", ".join(r.get("configured_helpers", []))))
+    lines.append(
+        "  senders of CPMs about it over the run: %s (configured helpers: %s)"
+        % (", ".join(r["senders"]) or "none", ", ".join(r.get("configured_helpers", [])))
+    )
     if r.get("other_senders"):
         lines.append("  senders that are not configured helpers: " + ", ".join(r["other_senders"]))
     if r.get("sent_by_off"):
@@ -239,9 +291,15 @@ def check_pilot(runs: list[dict]) -> tuple[bool, list[str]]:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Check the occluded-VRU runs of C5: the timeline of the event in the logs of each run.")
+    ap = argparse.ArgumentParser(
+        description="Check the occluded-VRU runs of C5: the timeline of the event in the logs of each run."
+    )
     ap.add_argument("root", help="folder that holds the exported runs (each with an export_summary.json)")
-    ap.add_argument("--pilot", action="store_true", help="also check that the six runs of the pilot are there (1, 2, 3 helpers x 2 seeds)")
+    ap.add_argument(
+        "--pilot",
+        action="store_true",
+        help="also check that the six runs of the pilot are there (1, 2, 3 helpers x 2 seeds)",
+    )
     ap.add_argument("--ego", default="ego", help="SUMO id of the ego car (default: ego)")
     ap.add_argument("--out", default=None, help="write one row per run to this CSV file")
     args = ap.parse_args(argv)
@@ -263,13 +321,28 @@ def main(argv=None) -> int:
     if args.out:
         rows = []
         for r in runs:
-            rows.append({"run_id": r["run_id"], "config": r["config"], "seed": r["seed"], "helpers": r["helpers"], "ok": r["ok"],
-                         "pedestrian": r.get("pedestrian"), "appears": r.get("appears"), "ego_first": r.get("ego_first"),
-                         "lost": r.get("lost"), "seen_again": r.get("seen_again"), "gap": r.get("gap"),
-                         "lost_distance": r.get("lost_distance"), "seen_again_distance": r.get("seen_again_distance"),
-                         "helpers_seeing": " ".join(sorted(r.get("helpers_seeing", {}))),
-                         "cpm_rows_in_gap": sum(r.get("cpm_in_gap", {}).values()), "first_cpm_age": r.get("first_cpm_age"),
-                         "senders": " ".join(r.get("senders", [])), "failed": " ".join(k for k, v in r["checks"].items() if not v)})
+            rows.append(
+                {
+                    "run_id": r["run_id"],
+                    "config": r["config"],
+                    "seed": r["seed"],
+                    "helpers": r["helpers"],
+                    "ok": r["ok"],
+                    "pedestrian": r.get("pedestrian"),
+                    "appears": r.get("appears"),
+                    "ego_first": r.get("ego_first"),
+                    "lost": r.get("lost"),
+                    "seen_again": r.get("seen_again"),
+                    "gap": r.get("gap"),
+                    "lost_distance": r.get("lost_distance"),
+                    "seen_again_distance": r.get("seen_again_distance"),
+                    "helpers_seeing": " ".join(sorted(r.get("helpers_seeing", {}))),
+                    "cpm_rows_in_gap": sum(r.get("cpm_in_gap", {}).values()),
+                    "first_cpm_age": r.get("first_cpm_age"),
+                    "senders": " ".join(r.get("senders", [])),
+                    "failed": " ".join(k for k, v in r["checks"].items() if not v),
+                }
+            )
         pd.DataFrame(rows).to_csv(args.out, index=False)
         print("table: %s" % args.out)
     print("result: %s" % ("PASS" if ok else "FAIL"))

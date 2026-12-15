@@ -3,6 +3,7 @@
 The reference numbers are the ones printed in the theory note (theory/note), Tables II and III.
 If a test of this file fails after a change, the note no longer agrees with the code.
 """
+
 import math
 
 import numpy as np
@@ -10,7 +11,7 @@ import pytest
 
 from aoc.theory import averages, rates, reliability
 
-DELAY = reliability.D0                       # age at reception, 0.13 s
+DELAY = reliability.D0  # age at reception, 0.13 s
 PAR = {name: values[:4] for name, values in reliability.CLASSES.items()}
 PED = PAR["pedestrian"]
 
@@ -92,8 +93,9 @@ def test_curve_against_simulated_motion():
 # ----------------------------------------------------------------------------
 # The average reliability
 # ----------------------------------------------------------------------------
-@pytest.mark.parametrize("kind,rate,loss", [("poisson", 2.0, 0.1), ("poisson", 1.0, 0.3),
-                                            ("periodic", 2.0, 0.1), ("periodic", 1.0, 0.3)])
+@pytest.mark.parametrize(
+    "kind,rate,loss", [("poisson", 2.0, 0.1), ("poisson", 1.0, 0.3), ("periodic", 2.0, 0.1), ("periodic", 1.0, 0.3)]
+)
 def test_average_formulas_against_a_simulated_update_process(kind, rate, loss):
     length, tau = reliability.plateau_surrogate(*PED)
     waits = averages.simulate_ages(kind, rate, loss, n_updates=40_000, n_obs=100_000)
@@ -114,10 +116,14 @@ def test_average_formulas_against_the_exact_curve(name):
     length, tau = reliability.plateau_surrogate(*PAR[name])
     for rate in averages.RATES:
         for loss in averages.LOSSES:
-            random_gap = abs(averages.e_plateau_poisson(rate, loss, length, tau, DELAY)
-                             - averages.e_exact_poisson(rate, loss, PAR[name], DELAY))
-            regular_gap = abs(averages.e_plateau_periodic(1.0 / rate, loss, length, tau, DELAY)
-                              - averages.e_exact_periodic(1.0 / rate, loss, PAR[name], DELAY))
+            random_gap = abs(
+                averages.e_plateau_poisson(rate, loss, length, tau, DELAY)
+                - averages.e_exact_poisson(rate, loss, PAR[name], DELAY)
+            )
+            regular_gap = abs(
+                averages.e_plateau_periodic(1.0 / rate, loss, length, tau, DELAY)
+                - averages.e_exact_periodic(1.0 / rate, loss, PAR[name], DELAY)
+            )
             assert random_gap < 0.02 and regular_gap < 0.02
 
 

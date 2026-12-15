@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """The inverse law: the message rate a target average confidence needs, and the check against the DCC limits."""
+
 import json
 import math
 
@@ -9,7 +10,7 @@ from scipy import optimize, special
 from . import averages as a3
 from . import reliability as a2
 
-D0_DELAY = a2.D0                     # age at reception, 0.13 s
+D0_DELAY = a2.D0  # age at reception, 0.13 s
 TARGETS = (0.8, 0.9, 0.95)
 LOSSES = (0.0, 0.1, 0.3)
 
@@ -46,7 +47,7 @@ def t_max_periodic(target, p, D0, tau2, d0=0.0):
     g = lambda T: a3.e_plateau_periodic(T, p, D0, tau2, d0) - target
     lo = 1e-4
     if g(lo) < 0.0:
-        return 0.0                      # the target cannot be reached
+        return 0.0  # the target cannot be reached
     hi = 1.0
     while g(hi) > 0.0:
         hi *= 2.0
@@ -114,8 +115,10 @@ def main():
                 T = t_max_periodic(tg, p, D0, tau2, D0_DELAY)
                 if T > 0:
                     worst_back = max(worst_back, abs(a3.e_plateau_periodic(T, p, D0, tau2, D0_DELAY) - tg))
-            worst_closed = max(worst_closed, abs(t_max_periodic_no_loss(tg, D0, tau2, D0_DELAY)
-                                                 - t_max_periodic(tg, 0.0, D0, tau2, D0_DELAY)))
+            worst_closed = max(
+                worst_closed,
+                abs(t_max_periodic_no_loss(tg, D0, tau2, D0_DELAY) - t_max_periodic(tg, 0.0, D0, tau2, D0_DELAY)),
+            )
         # E must fall when the period grows, otherwise the bisection is not valid
         for p in (0.0, 0.1, 0.3, 0.5):
             prev = 2.0
@@ -136,7 +139,10 @@ def main():
     for tg in TARGETS:
         for p in LOSSES:
             print(f"   target {tg}, loss {p}")
-            print(f"   {'class':18s} {'P plateau':>10} {'P exact':>9} {'ratio':>6} | {'T plateau':>10} {'T exact':>9} {'ratio':>6} | {'P Plan':>8} {'floor':>7}")
+            print(
+                f"   {'class':18s} {'P plateau':>10} {'P exact':>9} {'ratio':>6} | "
+                f"{'T plateau':>10} {'T exact':>9} {'ratio':>6} | {'P Plan':>8} {'floor':>7}"
+            )
             for name in par:
                 D0, tau2 = sur[name]
                 tau = a2.tau_from_half_life(a2.half_life(*par[name]))
@@ -149,10 +155,20 @@ def main():
                 plan = tg / (1 - tg) / ((1 - p) * tau)
                 fl = t_floor(tg, par[name], D0_DELAY)
                 lfl = 1.0 / fl if fl > 0 else float("inf")
-                print(f"   {name:18s} {lp:10.2f} {lpe:9.2f} {lp / lpe:6.2f} | {lt:10.2f} {lte:9.2f} {lt / lte:6.2f} | {plan:8.2f} {lfl:7.2f}")
+                print(
+                    f"   {name:18s} {lp:10.2f} {lpe:9.2f} {lp / lpe:6.2f} | "
+                    f"{lt:10.2f} {lte:9.2f} {lt / lte:6.2f} | {plan:8.2f} {lfl:7.2f}"
+                )
                 res["classes"].setdefault(name, {})[f"{tg}|{p}"] = {
-                    "poisson_plateau": lp, "poisson_exact": lpe, "periodic_plateau": lt,
-                    "periodic_exact": lte, "plan": plan, "floor_rate": lfl, "T_max": T, "T_floor": fl}
+                    "poisson_plateau": lp,
+                    "poisson_exact": lpe,
+                    "periodic_plateau": lt,
+                    "periodic_exact": lte,
+                    "plan": plan,
+                    "floor_rate": lfl,
+                    "T_max": T,
+                    "T_floor": fl,
+                }
 
     print("=" * 92)
     print("3. DCC feasibility: highest target reached with periodic updates at the rate of each DCC state")
@@ -168,7 +184,10 @@ def main():
 
     print("=" * 92)
     print("4. Required rate against the limits of the CPM rules (0.1 s to 1 s per object), target 0.9, periodic")
-    print(f"   {'class':18s} {'loss 0':>8} {'loss 0.1':>9} {'loss 0.3':>9} {'loss 0.5':>9}   highest loss tolerated at 10 Hz")
+    print(
+        f"   {'class':18s} {'loss 0':>8} {'loss 0.1':>9} {'loss 0.3':>9} {'loss 0.5':>9}   "
+        "highest loss tolerated at 10 Hz"
+    )
     for name in par:
         D0, tau2 = sur[name]
         row = []
@@ -194,9 +213,11 @@ def main():
         r_avg = res["classes"][name]["0.9|0.1"]["periodic_exact"]
         r_floor = res["classes"][name]["0.9|0.1"]["floor_rate"]
         r_poi = res["classes"][name]["0.9|0.1"]["poisson_exact"]
-        v = (time_above_target(0.9, par[name], "periodic", r_avg, 0.1, D0_DELAY),
-             time_above_target(0.9, par[name], "periodic", r_floor, 0.1, D0_DELAY),
-             time_above_target(0.9, par[name], "poisson", r_poi, 0.1, D0_DELAY))
+        v = (
+            time_above_target(0.9, par[name], "periodic", r_avg, 0.1, D0_DELAY),
+            time_above_target(0.9, par[name], "periodic", r_floor, 0.1, D0_DELAY),
+            time_above_target(0.9, par[name], "poisson", r_poi, 0.1, D0_DELAY),
+        )
         print(f"   {name:18s} {v[0]:16.3f} {v[1]:16.3f} {v[2]:16.3f}")
         res["classes"][name]["time_above_0.9"] = v
 

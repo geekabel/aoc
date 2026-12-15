@@ -1,4 +1,5 @@
 """Time alignment: the objects a vehicle knows, moved forward to the time of the fusion tick."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -34,22 +35,26 @@ Q_DEFAULT: float = max(_Q.values())
 class Aligned:
     """The objects known by one vehicle at one tick, all moved to the time of the tick."""
 
-    t: float                  # time of the tick in s
-    ego: str                  # the vehicle
-    objects: pd.DataFrame     # one row per object, index 0..n-1, with the columns of the tick tables plus the ones below
-    state: np.ndarray         # shape (n, 4): x, y, vx, vy at the time of the tick
-    cov: np.ndarray           # shape (n, 4, 4): covariance of the state, order x, y, vx, vy
+    t: float  # time of the tick in s
+    ego: str  # the vehicle
+    objects: pd.DataFrame  # one row per object, index 0..n-1, with the columns of the tick tables plus the ones below
+    state: np.ndarray  # shape (n, 4): x, y, vx, vy at the time of the tick
+    cov: np.ndarray  # shape (n, 4, 4): covariance of the state, order x, y, vx, vy
 
     def __len__(self) -> int:
         return len(self.objects)
 
 
-def process_noise(classes: pd.Series, q_by_class: Mapping[str, float] | None = None, q_default: float | None = None) -> np.ndarray:
+def process_noise(
+    classes: pd.Series, q_by_class: Mapping[str, float] | None = None, q_default: float | None = None
+) -> np.ndarray:
     """The intensity q of each row, from its class."""
     table = Q_BY_CLASS if q_by_class is None else q_by_class
     default = Q_DEFAULT if q_default is None else float(q_default)
-    return np.array([float(table.get(c, default)) if isinstance(c, str) else default for c in classes.to_numpy(dtype=object)],
-                    dtype=float)
+    return np.array(
+        [float(table.get(c, default)) if isinstance(c, str) else default for c in classes.to_numpy(dtype=object)],
+        dtype=float,
+    )
 
 
 def predict(frame: pd.DataFrame, age: np.ndarray, q: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -61,15 +66,25 @@ def predict(frame: pd.DataFrame, age: np.ndarray, q: np.ndarray) -> tuple[np.nda
     age = np.asarray(age, dtype=float)
     q = np.asarray(q, dtype=float)
     need = ["x", "y", "vx", "vy", "P11", "P12", "P22", "Pv11", "Pv22"]
-    values = np.column_stack([frame[name].to_numpy(dtype=float, na_value=np.nan) for name in need]) if n else np.zeros((0, len(need)))
+    values = (
+        np.column_stack([frame[name].to_numpy(dtype=float, na_value=np.nan) for name in need])
+        if n
+        else np.zeros((0, len(need)))
+    )
     if age.shape != (n,) or q.shape != (n,):
         raise ValueError("one age and one intensity q are needed per row")
     if not np.isfinite(values).all():
-        raise ValueError("a state or a covariance is missing. Load the run with a noise model: it fills the covariance columns.")
+        raise ValueError(
+            "a state or a covariance is missing. Load the run with a noise model: it fills the covariance columns."
+        )
     if n and (not np.isfinite(age).all() or (age < -1e-6).any()):
         raise ValueError("the ages must be numbers that are not negative")
-    if n and ((values[:, [4, 6, 7, 8]] < 0.0).any() or (values[:, 5] ** 2 > values[:, 4] * values[:, 6] + 1e-12).any()
-              or not np.isfinite(q).all() or (q < 0.0).any()):
+    if n and (
+        (values[:, [4, 6, 7, 8]] < 0.0).any()
+        or (values[:, 5] ** 2 > values[:, 4] * values[:, 6] + 1e-12).any()
+        or not np.isfinite(q).all()
+        or (q < 0.0).any()
+    ):
         raise ValueError("a variance or an intensity q is negative, or P12 is too large for P11 and P22")
     age = np.clip(age, 0.0, None)
     x, y, vx, vy, p11, p12, p22, pv11, pv22 = values.T
@@ -108,8 +123,8 @@ def _newest_per_track(local: pd.DataFrame) -> pd.DataFrame:
 def align(tick, q_by_class: Mapping[str, float] | None = None, q_default: float | None = None) -> Aligned:
     """Moves every object of a tick (sensor rows and known CPM objects) to the time of the tick.
 
-    Adds the columns ``source``, ``x_t``, ``y_t``, ``vx_t``, ``vy_t`` (state at the tick), ``sigma_t`` (position uncertainty, m)
-    and ``q`` (acceleration intensity used).
+    Adds the columns ``source``, ``x_t``, ``y_t``, ``vx_t``, ``vy_t`` (state at the tick), ``sigma_t`` (position
+    uncertainty, m) and ``q`` (acceleration intensity used).
     """
     local, v2x = _newest_per_track(tick.local), tick.v2x
     if local["sensor"].isna().any() or v2x["tx_station"].isna().any():
@@ -120,11 +135,20 @@ def align(tick, q_by_class: Mapping[str, float] | None = None, q_default: float 
         objects = (local if len(local) else v2x).reset_index(drop=True)
     n = len(objects)
     source = np.empty(n, dtype=object)
-    source[:len(local)] = local["sensor"].to_numpy(dtype=object)
-    source[len(local):] = ["v2x:%s" % sender for sender in v2x["tx_station"].to_numpy(dtype=object)]
+    source[: len(local)] = local["sensor"].to_numpy(dtype=object)
+    source[len(local) :] = ["v2x:%s" % sender for sender in v2x["tx_station"].to_numpy(dtype=object)]
     q = process_noise(objects["class"], q_by_class, q_default)
     state, cov = predict(objects, objects["age_now"].to_numpy(dtype=float), q)
-    new = pd.DataFrame({"source": pd.Series(source, dtype=object, index=objects.index),
-                        "x_t": state[:, 0], "y_t": state[:, 1], "vx_t": state[:, 2], "vy_t": state[:, 3],
-                        "sigma_t": np.sqrt((cov[:, 0, 0] + cov[:, 1, 1]) / 2.0), "q": q}, index=objects.index)
+    new = pd.DataFrame(
+        {
+            "source": pd.Series(source, dtype=object, index=objects.index),
+            "x_t": state[:, 0],
+            "y_t": state[:, 1],
+            "vx_t": state[:, 2],
+            "vy_t": state[:, 3],
+            "sigma_t": np.sqrt((cov[:, 0, 0] + cov[:, 1, 1]) / 2.0),
+            "q": q,
+        },
+        index=objects.index,
+    )
     return Aligned(t=tick.t, ego=tick.ego, objects=pd.concat([objects, new], axis=1), state=state, cov=cov)

@@ -55,7 +55,7 @@ testpaths = ["tests"]
 addopts = "-ra"
 
 [tool.ruff]
-line-length = 165
+line-length = 120
 target-version = "py310"
 extend-exclude = ["artery-ext/scripts"]
 

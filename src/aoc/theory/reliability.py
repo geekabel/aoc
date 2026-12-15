@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """The confidence curve alpha(age) per class, its half-life and its plateau formula."""
+
 import argparse
 import json
 import math
@@ -9,6 +10,7 @@ import numpy as np
 from scipy import integrate, optimize, special
 
 LN2 = math.log(2.0)
+
 
 # ----------------------------------------------------------------------------
 # Working values per class. They are ILLUSTRATIVE, not calibrated.
@@ -22,14 +24,14 @@ def q_from_maneuver(sigma_a, tau_m):
 
 CLASSES = {
     #  name               sx    sv    sxv   q                            sigma_a  tau_m
-    "pedestrian":        (0.30, 0.50, 0.0, q_from_maneuver(0.5, 1.0),    0.5,     1.0),
-    "bicycle":           (0.30, 0.50, 0.0, q_from_maneuver(0.7, 1.0),    0.7,     1.0),
-    "truck (moving)":    (0.30, 0.50, 0.0, q_from_maneuver(0.6, 2.0),    0.6,     2.0),
-    "car (moving)":      (0.30, 0.50, 0.0, q_from_maneuver(1.0, 2.0),    1.0,     2.0),
-    "vehicle (parked)":  (0.50, 0.05, 0.0, 0.001,                        None,    None),
+    "pedestrian": (0.30, 0.50, 0.0, q_from_maneuver(0.5, 1.0), 0.5, 1.0),
+    "bicycle": (0.30, 0.50, 0.0, q_from_maneuver(0.7, 1.0), 0.7, 1.0),
+    "truck (moving)": (0.30, 0.50, 0.0, q_from_maneuver(0.6, 2.0), 0.6, 2.0),
+    "car (moving)": (0.30, 0.50, 0.0, q_from_maneuver(1.0, 2.0), 1.0, 2.0),
+    "vehicle (parked)": (0.50, 0.05, 0.0, 0.001, None, None),
 }
-EPS = 1.5          # m, half a lane
-D0 = 0.13          # s, age at reception (Volk et al. 2021: 119 to 133 ms end to end)
+EPS = 1.5  # m, half a lane
+D0 = 0.13  # s, age at reception (Volk et al. 2021: 119 to 133 ms end to end)
 
 
 # ----------------------------------------------------------------------------
@@ -43,7 +45,7 @@ def sigma2(delta, sx, sv, sxv, q):
 
 def alpha(delta, sx, sv, sxv, q, eps=EPS):
     """P(position error <= eps) for a 2D isotropic Gaussian error."""
-    return 1.0 - np.exp(-eps**2 / (2.0 * sigma2(delta, sx, sv, sxv, q)))
+    return 1.0 - np.exp(-(eps**2) / (2.0 * sigma2(delta, sx, sv, sxv, q)))
 
 
 def half_life(sx, sv, sxv, q, eps=EPS):
@@ -66,8 +68,8 @@ def tau_from_half_life(d_half):
 # Monte Carlo: simulate the motion, do not reuse the formulas
 # ----------------------------------------------------------------------------
 def monte_carlo_alpha(sx, sv, sxv, q, eps, ages, n=200_000, dt=0.01, seed=1):
-    """The empirical P(|error| <= eps) at each age, for a nearly constant velocity truth and a receiver that predicts with constant velocity from an estimate with
-    the given error covariance.
+    """The empirical P(|error| <= eps) at each age, for a nearly constant velocity truth and a receiver that predicts
+    with constant velocity from an estimate with the given error covariance.
     """
     rng = np.random.default_rng(seed)
     cov0 = np.array([[sx**2, sxv], [sxv, sv**2]])
@@ -76,14 +78,14 @@ def monte_carlo_alpha(sx, sv, sxv, q, eps, ages, n=200_000, dt=0.01, seed=1):
     steps = np.round(ages / dt).astype(int)
     out = np.empty(len(ages))
     # error state per axis: e_x (position error), e_v (velocity error)
-    z = rng.standard_normal((2, n, 2)) @ chol.T          # axis, sample, (x, v)
+    z = rng.standard_normal((2, n, 2)) @ chol.T  # axis, sample, (x, v)
     ex = z[:, :, 0].copy()
     ev = z[:, :, 1].copy()
     k = 0
     for i, s in enumerate(steps):
         while k < s:
             dw = rng.standard_normal((2, n)) * math.sqrt(q * dt)
-            ex += ev * dt + 0.5 * dw * dt     # semi-implicit step, exact in the mean
+            ex += ev * dt + 0.5 * dw * dt  # semi-implicit step, exact in the mean
             ev += dw
             k += 1
         out[i] = np.mean(ex[0] ** 2 + ex[1] ** 2 <= eps**2)
@@ -107,9 +109,12 @@ def surrogate_error(sx, sv, sxv, q, eps=EPS):
     i_lo, i_hi = int(np.argmin(diff)), int(np.argmax(diff))
     area = integrate.quad(lambda d: float(alpha(d, sx, sv, sxv, q, eps)), 0, np.inf, limit=400)[0]
     return {
-        "max_under": float(diff[i_lo]), "at_under": float(grid[i_lo] / d_half),
-        "max_over": float(diff[i_hi]), "at_over": float(grid[i_hi] / d_half),
-        "tau_half": tau, "tau_area": area,
+        "max_under": float(diff[i_lo]),
+        "at_under": float(grid[i_lo] / d_half),
+        "max_over": float(diff[i_hi]),
+        "at_over": float(grid[i_hi] / d_half),
+        "tau_half": tau,
+        "tau_area": area,
     }
 
 
@@ -184,8 +189,7 @@ def singer_pos_var(t, sigma_a, tau_m):
     """Variance of the position after t caused by a Singer acceleration."""
     b = 1.0 / tau_m
     bt = b * t
-    return sigma_a**2 / b**4 * (1 - math.exp(-2 * bt) + 2 * bt + 2 * bt**3 / 3
-                                 - 2 * bt**2 - 4 * bt * math.exp(-bt))
+    return sigma_a**2 / b**4 * (1 - math.exp(-2 * bt) + 2 * bt + 2 * bt**3 / 3 - 2 * bt**2 - 4 * bt * math.exp(-bt))
 
 
 def half_life_singer(sx, sv, sigma_a, tau_m, eps=EPS):
@@ -241,8 +245,10 @@ def main():
 
     print("=" * 78)
     print(f"3. Half-life per class (eps = {EPS} m, d0 = {D0} s)")
-    print(f"   {'class':18s} {'sx':>5} {'sv':>5} {'q':>6} {'alpha(0)':>9} {'half-life':>10} {'tau':>7}"
-          f" {'after rx':>9} {'regime':>10}")
+    print(
+        f"   {'class':18s} {'sx':>5} {'sv':>5} {'q':>6} {'alpha(0)':>9} {'half-life':>10} {'tau':>7}"
+        f" {'after rx':>9} {'regime':>10}"
+    )
     for name, (sx, sv, sxv, q, sa, tm) in CLASSES.items():
         d_half = half_life(sx, sv, sxv, q)
         tau = tau_from_half_life(d_half)
@@ -250,11 +256,21 @@ def main():
         vel = d_half**2 * sv**2
         acc = q * d_half**3 / 3.0
         regime = "velocity" if vel > 2 * acc else ("accel." if acc > 2 * vel else "mixed")
-        print(f"   {name:18s} {sx:5.2f} {sv:5.2f} {q:6.3f} {a0:9.4f} {d_half:9.2f}s {tau:6.2f}s"
-              f" {d_half - D0:8.2f}s {regime:>10}")
-        res["classes"][name] = {"sx": sx, "sv": sv, "sxv": sxv, "q": q, "alpha0": a0,
-                                "half_life": d_half, "tau": tau,
-                                "half_life_after_rx": d_half - D0, "regime": regime}
+        print(
+            f"   {name:18s} {sx:5.2f} {sv:5.2f} {q:6.3f} {a0:9.4f} {d_half:9.2f}s {tau:6.2f}s"
+            f" {d_half - D0:8.2f}s {regime:>10}"
+        )
+        res["classes"][name] = {
+            "sx": sx,
+            "sv": sv,
+            "sxv": sxv,
+            "q": q,
+            "alpha0": a0,
+            "half_life": d_half,
+            "tau": tau,
+            "half_life_after_rx": d_half - D0,
+            "regime": regime,
+        }
 
     print("=" * 78)
     print("4. Sensitivity of the half-life [s]")
@@ -262,8 +278,7 @@ def main():
     for name, (sx, sv, sxv, q, _, _) in CLASSES.items():
         row_e = [half_life(sx, sv, sxv, q, e) for e in (1.0, 1.5, 2.0)]
         row_q = [half_life(sx, sv, sxv, q * m) for m in (0.5, 1.0, 2.0)]
-        print(f"   {name:18s} " + " ".join(f"{v:8.2f}" for v in row_e) + " | "
-              + " ".join(f"{v:8.2f}" for v in row_q))
+        print(f"   {name:18s} " + " ".join(f"{v:8.2f}" for v in row_e) + " | " + " ".join(f"{v:8.2f}" for v in row_q))
         res["classes"][name]["half_life_eps"] = dict(zip(["1.0", "1.5", "2.0"], row_e))
         res["classes"][name]["half_life_q"] = dict(zip(["x0.5", "x1", "x2"], row_q))
 
@@ -272,11 +287,14 @@ def main():
     print("   lower bound uses the largest eigenvalue, upper bound the smallest")
     res["anisotropic"] = []
     for l1, l2 in ((1.0, 0.25), (2.0, 0.5), (4.0, 0.25), (1.0, 1.0)):
-        lo = 1 - math.exp(-EPS**2 / (2 * l1))
-        hi = 1 - math.exp(-EPS**2 / (2 * l2))
+        lo = 1 - math.exp(-(EPS**2) / (2 * l1))
+        hi = 1 - math.exp(-(EPS**2) / (2 * l2))
         mc = monte_carlo_anisotropic(l1, l2, EPS)
         ok = lo - 0.002 <= mc <= hi + 0.002
-        print(f"   variances ({l1:.2f}, {l2:.2f}) m^2: {lo:.4f} <= simulated {mc:.4f} <= {hi:.4f}   {'OK' if ok else 'VIOLATED'}")
+        print(
+            f"   variances ({l1:.2f}, {l2:.2f}) m^2: {lo:.4f} <= simulated {mc:.4f} <= {hi:.4f}   "
+            f"{'OK' if ok else 'VIOLATED'}"
+        )
         res["anisotropic"].append({"l1": l1, "l2": l2, "lower": lo, "mc": mc, "upper": hi, "ok": ok})
 
     print("=" * 78)
@@ -284,18 +302,27 @@ def main():
     print(f"   {'class':18s} {'most pessimistic':>22} {'most optimistic':>22} {'tau':>7} {'area':>7}")
     for name, (sx, sv, sxv, q, _, _) in CLASSES.items():
         s = surrogate_error(sx, sv, sxv, q)
-        print(f"   {name:18s} {s['max_under']:+7.3f} at {s['at_under']:4.2f} half-l."
-              f" {s['max_over']:+7.3f} at {s['at_over']:4.2f} half-l. {s['tau_half']:6.2f}s {s['tau_area']:6.2f}s")
+        print(
+            f"   {name:18s} {s['max_under']:+7.3f} at {s['at_under']:4.2f} half-l."
+            f" {s['max_over']:+7.3f} at {s['at_over']:4.2f} half-l. {s['tau_half']:6.2f}s {s['tau_area']:6.2f}s"
+        )
         res["classes"][name]["surrogate"] = s
     print("   Effect on the Poisson average E[alpha] and on the rate for a 0.9 target (p = 0):")
-    print(f"   {'class':18s} {'rate, surrogate':>16} {'rate, exact law':>16} {'ratio':>6} {'exact E[alpha] at surrogate rate':>34}")
+    print(
+        f"   {'class':18s} {'rate, surrogate':>16} {'rate, exact law':>16} {'ratio':>6} "
+        f"{'exact E[alpha] at surrogate rate':>34}"
+    )
     for name, (sx, sv, sxv, q, _, _) in CLASSES.items():
         tau = tau_from_half_life(half_life(sx, sv, sxv, q))
         mu_s = 9.0 / tau
         mu_e = rate_for_target(0.9, sx, sv, sxv, q)
         ea = expected_alpha_poisson(mu_s, sx, sv, sxv, q)
         print(f"   {name:18s} {mu_s:13.2f} Hz {mu_e:13.2f} Hz {mu_s / mu_e:6.2f} {ea:34.3f}")
-        res["classes"][name]["rate_target_0.9"] = {"surrogate": mu_s, "exact": mu_e, "exact_Ealpha_at_surrogate_rate": ea}
+        res["classes"][name]["rate_target_0.9"] = {
+            "surrogate": mu_s,
+            "exact": mu_e,
+            "exact_Ealpha_at_surrogate_rate": ea,
+        }
 
     print("   Option: plateau surrogate, alpha = 1 up to D0, then exp(-(age - D0) / tau2)")
     print(f"   {'class':18s} {'D0':>7} {'tau2':>7} {'max |error|':>12} {'rate for 0.9':>13} {'ratio to exact':>15}")
@@ -309,8 +336,13 @@ def main():
         mu_w = plateau_rate_closed_form(0.9, dd0, tau2)
         assert abs(mu_w - mu_p) < 1e-6 * max(1.0, mu_p), "Lambert W inverse does not match the root search"
         print(f"   {name:18s} {dd0:6.2f}s {tau2:6.2f}s {err:12.3f} {mu_p:10.2f} Hz {mu_p / mu_e:15.2f}")
-        res["classes"][name]["plateau"] = {"D0": dd0, "tau2": tau2, "max_abs_error": err,
-                                           "rate_target_0.9": mu_p, "ratio_to_exact": mu_p / mu_e}
+        res["classes"][name]["plateau"] = {
+            "D0": dd0,
+            "tau2": tau2,
+            "max_abs_error": err,
+            "rate_target_0.9": mu_p,
+            "ratio_to_exact": mu_p / mu_e,
+        }
 
     print("   The Lambert W inverse of the plateau formula matches the root search for all classes.")
 
@@ -322,7 +354,10 @@ def main():
             continue
         hw = half_life(sx, sv, 0.0, q_from_maneuver(sa, tm))
         hs = half_life_singer(sx, sv, sa, tm)
-        print(f"   {name:18s} {hw:15.2f}s {hs:16.2f}s   white-noise model is {'conservative' if hw <= hs else 'OPTIMISTIC'}")
+        print(
+            f"   {name:18s} {hw:15.2f}s {hs:16.2f}s   "
+            f"white-noise model is {'conservative' if hw <= hs else 'OPTIMISTIC'}"
+        )
         res["classes"][name]["singer"] = {"half_life_white": hw, "half_life_singer": hs}
     a_max = 2.0
     print(f"   Deterministic maneuver (constant {a_max} m/s^2, for example a turn): error = a t^2 / 2,")
@@ -334,7 +369,7 @@ def main():
     print(f"Results written to {args.json}")
 
     if args.plot:
-        colors = ["#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7"]   # Okabe-Ito
+        colors = ["#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7"]  # Okabe-Ito
         fig, ax = plt.subplots(figsize=(7.0, 4.0))
         for (name, (sx, sv, sxv, q, _, _)), c in zip(CLASSES.items(), colors):
             d_half = half_life(sx, sv, sxv, q)

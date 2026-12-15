@@ -1,7 +1,9 @@
 """The discount by age: the existence evidence of each object lowered by a reliability alpha between 0 and 1.
 
-Three laws give alpha: ``aoc`` (the confidence curve), ``full_trust`` (alpha = 1) and ``cutoff`` (0 beyond 1 s, 1 before).
+Three laws give alpha: ``aoc`` (the confidence curve), ``full_trust`` (alpha = 1) and ``cutoff`` (0 beyond 1 s, 1
+before).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -34,16 +36,22 @@ LAW_NAMES = {"full_trust": "full trust (B0)", "cutoff": "cutoff (B1)", "aoc": "d
 class TrustModel:
     """How the reliability alpha of an object is found."""
 
-    law: str = "aoc"                          # "aoc", "full_trust" or "cutoff"
-    epsilon: float = theory.EPS               # tolerance on the position (m)
-    q_by_class: Mapping[str, float] = field(default_factory=lambda: dict(Q_BY_CLASS))  # motion intensity of the curve, by class
-    q_default: float = Q_DEFAULT              # q of a class that is not in the table
-    use_sender_confidence: bool = True        # multiply alpha of a received object by the declared confidence
-    sensor_reliability: Mapping[str, float] = field(default_factory=dict)  # a constant per sensor, which wins over the tables
-    sensor_tables: SensorTables | None = DEFAULT_TABLES  # the sensor tables by weather and range band; replaced by the run's own by for_run
-    weather: str | None = None                # the weather of the tables; None: the one of the run
-    sensor_default: float = 1.0               # reliability of a sensor named nowhere
-    cutoff_age: float = 1.0                   # age limit of the law "cutoff" (s)
+    law: str = "aoc"  # "aoc", "full_trust" or "cutoff"
+    epsilon: float = theory.EPS  # tolerance on the position (m)
+    q_by_class: Mapping[str, float] = field(
+        default_factory=lambda: dict(Q_BY_CLASS)
+    )  # motion intensity of the curve, by class
+    q_default: float = Q_DEFAULT  # q of a class that is not in the table
+    use_sender_confidence: bool = True  # multiply alpha of a received object by the declared confidence
+    sensor_reliability: Mapping[str, float] = field(
+        default_factory=dict
+    )  # a constant per sensor, which wins over the tables
+    sensor_tables: SensorTables | None = (
+        DEFAULT_TABLES  # the sensor tables by weather and range band; replaced by the run's own by for_run
+    )
+    weather: str | None = None  # the weather of the tables; None: the one of the run
+    sensor_default: float = 1.0  # reliability of a sensor named nowhere
+    cutoff_age: float = 1.0  # age limit of the law "cutoff" (s)
 
     def __post_init__(self):
         if self.law not in LAWS:
@@ -53,8 +61,10 @@ class TrustModel:
             motion = [float(q) for q in [*self.q_by_class.values(), self.q_default]]
             sensors = [float(r) for r in [*self.sensor_reliability.values(), self.sensor_default]]
         except (TypeError, ValueError):
-            raise ValueError("the tolerance, the age limit, the motion values and the reliabilities must be numbers") from None
-        if not (np.isfinite(epsilon) and epsilon > 0.0) or not cutoff >= 0.0:                 # also refuses NaN
+            raise ValueError(
+                "the tolerance, the age limit, the motion values and the reliabilities must be numbers"
+            ) from None
+        if not (np.isfinite(epsilon) and epsilon > 0.0) or not cutoff >= 0.0:  # also refuses NaN
             raise ValueError("the tolerance must be a positive number and the age limit must not be negative")
         if not all(np.isfinite(q) and q >= 0.0 for q in motion):
             raise ValueError("a motion value q must be a number that is not negative")
@@ -62,8 +72,16 @@ class TrustModel:
             raise ValueError("the reliability of a sensor must be a number between 0 and 1")
         if self.sensor_tables is not None and not isinstance(self.sensor_tables, SensorTables):
             raise ValueError("sensor_tables must be a SensorTables or None")
-        if self.weather is not None and self.sensor_tables is not None and self.sensor_tables.sensors and self.weather not in self.sensor_tables.weathers:
-            raise ValueError("the sensor tables have no weather %r (they have: %s)" % (self.weather, ", ".join(self.sensor_tables.weathers)))
+        if (
+            self.weather is not None
+            and self.sensor_tables is not None
+            and self.sensor_tables.sensors
+            and self.weather not in self.sensor_tables.weathers
+        ):
+            raise ValueError(
+                "the sensor tables have no weather %r (they have: %s)"
+                % (self.weather, ", ".join(self.sensor_tables.weathers))
+            )
 
     def for_run(self, run) -> "TrustModel":
         """The same model with the weather and the sensor tables of the run, for what was not set by hand:
@@ -80,9 +98,9 @@ class TrustModel:
 class Discounted:
     """The evidence of the objects of a table after the discount, one row per object."""
 
-    existence: np.ndarray       # shape (n, 4): masses on the sets of the existence frame, after the discount
-    classes: np.ndarray         # shape (n, 16): masses on the sets of the class frame, as they were
-    reliability: np.ndarray     # shape (n,): the alpha used for each object
+    existence: np.ndarray  # shape (n, 4): masses on the sets of the existence frame, after the discount
+    classes: np.ndarray  # shape (n, 16): masses on the sets of the class frame, as they were
+    reliability: np.ndarray  # shape (n,): the alpha used for each object
 
     def __len__(self) -> int:
         return len(self.reliability)
@@ -109,8 +127,8 @@ def _ages(objects: pd.DataFrame) -> np.ndarray:
 
 
 def position_spread(objects: pd.DataFrame) -> np.ndarray:
-    """The variance (m2) of the position where each report puts its object now, without the unknown acceleration: the largest eigenvalue of the position
-    covariance, so that the reliability is a lower bound.
+    """The variance (m2) of the position where each report puts its object now, without the unknown acceleration: the
+    largest eigenvalue of the position covariance, so that the reliability is a lower bound.
     """
     age = _ages(objects)
     values = _numbers(objects, ["P11", "P12", "P22", "Pv11", "Pv22"])
@@ -124,7 +142,8 @@ def position_spread(objects: pd.DataFrame) -> np.ndarray:
 
 
 def alpha_of_age(spread, age, q, epsilon: float = theory.EPS) -> np.ndarray:
-    """The reliability curve of the theory note: probability that the true place is within ``epsilon`` of the predicted place.
+    """The reliability curve of the theory note: probability that the true place is within ``epsilon`` of the predicted
+    place.
 
     ``spread`` is the value of ``position_spread`` in m^2, ``age`` the age in s, ``q`` the motion value.
     """
@@ -134,7 +153,7 @@ def alpha_of_age(spread, age, q, epsilon: float = theory.EPS) -> np.ndarray:
             raise ValueError("the %s must be a number that is not negative" % what)
     variance = np.clip(spread, 0.0, None) + q * np.clip(age, 0.0, None) ** 3 / 3.0
     with np.errstate(divide="ignore"):
-        return -np.expm1(-float(epsilon) ** 2 / (2.0 * variance))            # a variance of 0 gives a reliability of 1
+        return -np.expm1(-(float(epsilon) ** 2) / (2.0 * variance))  # a variance of 0 gives a reliability of 1
 
 
 def age_reliability(objects: pd.DataFrame, model: TrustModel | None = None) -> np.ndarray:
@@ -159,7 +178,9 @@ def is_old(objects: pd.DataFrame, limit: float) -> np.ndarray:
 
 
 def declared_reliability(objects: pd.DataFrame, model: TrustModel | None = None) -> np.ndarray:
-    """The part of the reliability that does not come from the age: the sender's confidence or the sensor's reliability; 1 when nothing is declared."""
+    """The part of the reliability that does not come from the age: the sender's confidence or the sensor's reliability;
+    1 when nothing is declared.
+    """
     model = model or TrustModel()
     received = is_received(objects)
     out = np.ones(len(objects))
@@ -179,11 +200,18 @@ def declared_reliability(objects: pd.DataFrame, model: TrustModel | None = None)
             if "range_m" in objects.columns:
                 distance = objects["range_m"].to_numpy(dtype=float, na_value=np.nan)
             else:
-                distance = np.full(len(objects), np.nan)                     # no distance: the last band of the table
-            of_sensor = tables.reliability(names, model.weather or DEFAULT_WEATHER, distance, default=model.sensor_default)
+                distance = np.full(len(objects), np.nan)  # no distance: the last band of the table
+            of_sensor = tables.reliability(
+                names, model.weather or DEFAULT_WEATHER, distance, default=model.sensor_default
+            )
         if model.sensor_reliability:
-            constant = np.array([model.sensor_reliability.get(name, np.nan) if isinstance(name, str) else np.nan
-                                 for name in names.to_numpy(dtype=object)], dtype=float)
+            constant = np.array(
+                [
+                    model.sensor_reliability.get(name, np.nan) if isinstance(name, str) else np.nan
+                    for name in names.to_numpy(dtype=object)
+                ],
+                dtype=float,
+            )
             of_sensor = np.where(np.isnan(constant), of_sensor, constant)
         out = out * np.where(received, 1.0, of_sensor)
     return out
@@ -210,33 +238,56 @@ def discount_evidence(evidence: Evidence, objects: pd.DataFrame, model: TrustMod
     if len(evidence) != len(objects):
         raise ValueError("the evidence holds %d objects, the table %d" % (len(evidence), len(objects)))
     alpha = reliability(objects, model)
-    return Discounted(existence=belief.discount(EXISTENCE, evidence.existence, alpha), classes=evidence.classes.copy(), reliability=alpha)
+    return Discounted(
+        existence=belief.discount(EXISTENCE, evidence.existence, alpha),
+        classes=evidence.classes.copy(),
+        reliability=alpha,
+    )
 
 
 # ----------------------------------------------------------------------------
 # Check of a run from the command line
 # ----------------------------------------------------------------------------
 def really_there(objects: pd.DataFrame, truth: pd.DataFrame, epsilon: float) -> np.ndarray:
-    """True for each object whose true object is within ``epsilon`` of where its report puts it at the tick. Reads the ground truth: for the checks only."""
-    place = {name: (x, y) for name, x, y in zip(truth["obj_id"].to_numpy(dtype=object), truth["x"].to_numpy(dtype=float),
-                                                truth["y"].to_numpy(dtype=float))}
+    """True for each object whose true object is within ``epsilon`` of where its report puts it at the tick. Reads the
+    ground truth: for the checks only.
+    """
+    place = {
+        name: (x, y)
+        for name, x, y in zip(
+            truth["obj_id"].to_numpy(dtype=object), truth["x"].to_numpy(dtype=float), truth["y"].to_numpy(dtype=float)
+        )
+    }
     names = objects["gt_match_id"].to_numpy(dtype=object)
     true_xy = np.array([place.get(name, (np.nan, np.nan)) for name in names], dtype=float).reshape(len(names), 2)
     reported = _numbers(objects, ["x_t", "y_t"])
     with np.errstate(invalid="ignore"):
-        return np.hypot(reported[:, 0] - true_xy[:, 0], reported[:, 1] - true_xy[:, 1]) <= epsilon       # no true place gives NaN, so False
+        return (
+            np.hypot(reported[:, 0] - true_xy[:, 0], reported[:, 1] - true_xy[:, 1]) <= epsilon
+        )  # no true place gives NaN, so False
 
 
 #: What the check looks for after each discount, and the text of the problem.
-_PROBLEMS = dict(invalid="%d mass functions are not valid", raised="%d beliefs were raised by the discount",
-                 against="%d objects got evidence against them", classes_changed="the class evidence of %d objects changed",
-                 changed="the evidence of %d objects changed", cutoff_wrong="%d objects are not handled as the cutoff says")
+_PROBLEMS = dict(
+    invalid="%d mass functions are not valid",
+    raised="%d beliefs were raised by the discount",
+    against="%d objects got evidence against them",
+    classes_changed="the class evidence of %d objects changed",
+    changed="the evidence of %d objects changed",
+    cutoff_wrong="%d objects are not handled as the cutoff says",
+)
 
 
-def check_run(run: Run, model: TrustModel | None = None, evidence_model: EvidenceModel | None = None,
-              period: float = 0.1, hold: float | None = None, fit: bool = False) -> dict:
-    """Discounts the evidence of every object of every tick with the three laws and measures the calibration error and the Brier score of each; ``fit`` also
-    searches the best q per class.
+def check_run(
+    run: Run,
+    model: TrustModel | None = None,
+    evidence_model: EvidenceModel | None = None,
+    period: float = 0.1,
+    hold: float | None = None,
+    fit: bool = False,
+) -> dict:
+    """Discounts the evidence of every object of every tick with the three laws and measures the calibration error and
+    the Brier score of each; ``fit`` also searches the best q per class.
     """
     model = (model or TrustModel()).for_run(run)
     if model.law != "aoc":
@@ -261,7 +312,10 @@ def check_run(run: Run, model: TrustModel | None = None, evidence_model: Evidenc
             for law in LAWS:
                 trusted = discount_evidence(evidence, objects, models[law])
                 after = belief.belief(EXISTENCE, trusted.existence, "E")
-                found[law, "invalid"] += int((~belief.is_valid(EXISTENCE, trusted.existence)).sum() + (~belief.is_valid(CLASS, trusted.classes)).sum())
+                found[law, "invalid"] += int(
+                    (~belief.is_valid(EXISTENCE, trusted.existence)).sum()
+                    + (~belief.is_valid(CLASS, trusted.classes)).sum()
+                )
                 found[law, "raised"] += int((after > before + 1e-12).sum())
                 found[law, "against"] += int((trusted.existence[:, EXISTENCE.index("notE")] != 0.0).sum())
                 found[law, "classes_changed"] += int((trusted.classes != evidence.classes).any(axis=1).sum())
@@ -272,7 +326,9 @@ def check_run(run: Run, model: TrustModel | None = None, evidence_model: Evidenc
                 if law == "aoc":
                     kept["spread"].append(position_spread(objects))
                     kept["age"].append(objects["age_now"].to_numpy(dtype=float))
-                    kept["factor"].append(before * declared_reliability(objects, model))          # all of the belief but the reliability curve
+                    kept["factor"].append(
+                        before * declared_reliability(objects, model)
+                    )  # all of the belief but the reliability curve
                     kept["hit"].append(hit)
                     kept["label"].append(objects["class"].to_numpy(dtype=object))
                     kept["received"].append(is_received(objects))
@@ -284,16 +340,31 @@ def check_run(run: Run, model: TrustModel | None = None, evidence_model: Evidenc
     problems = ["the run holds no object"] if n_objects == 0 else []
     problems += ["%s: %s" % (LAW_NAMES[law], _PROBLEMS[kind] % count) for (law, kind), count in found.items() if count]
     measure = lambda value: round(value, 4) if n_objects else None
-    out = dict(ticks=ticks, objects=n_objects, hold=hold, seconds=round(seconds, 1), problems=problems, result="PASS" if not problems else "FAIL",
-               calibration_error={law: measure(calibration[law].error()) for law in LAWS}, brier={law: measure(calibration[law].brier()) for law in LAWS},
-               calibration_table={law: calibration[law].table() for law in LAWS})
+    out = dict(
+        ticks=ticks,
+        objects=n_objects,
+        hold=hold,
+        seconds=round(seconds, 1),
+        problems=problems,
+        result="PASS" if not problems else "FAIL",
+        calibration_error={law: measure(calibration[law].error()) for law in LAWS},
+        brier={law: measure(calibration[law].brier()) for law in LAWS},
+        calibration_table={law: calibration[law].table() for law in LAWS},
+    )
     if not n_objects:
         return out
     spread, age, factor, hit, label, received, alpha, gone = (np.concatenate(kept[name]) for name in kept)
     young, old = received & (age <= model.cutoff_age + 1e-9), received & (age > model.cutoff_age + 1e-9)
     share = lambda mask, values: round(float(values[mask].mean()), 4) if mask.any() else None
-    out.update(received=int(received.sum()), received_old=int(old.sum()), gone=int(gone.sum()),
-               there_young=share(young, hit), there_old=share(old, hit), alpha_young=share(young, alpha), alpha_old=share(old, alpha))
+    out.update(
+        received=int(received.sum()),
+        received_old=int(old.sum()),
+        gone=int(gone.sum()),
+        there_young=share(young, hit),
+        there_old=share(old, hit),
+        alpha_young=share(young, alpha),
+        alpha_old=share(old, alpha),
+    )
     if fit:
         q_now = process_noise(pd.Series(label, dtype=object), model.q_by_class, model.q_default)
         confidence = factor * alpha_of_age(spread, age, q_now, model.epsilon)
@@ -301,14 +372,23 @@ def check_run(run: Run, model: TrustModel | None = None, evidence_model: Evidenc
         fitted, rows_used, at_limit = {}, {}, []
         for name in sorted({c for c in label[received] if isinstance(c, str)}):
             rows = received & (label == name)
-            gap = lambda q: float(np.mean((factor[rows] * alpha_of_age(spread[rows], age[rows], q, model.epsilon) - hit[rows]) ** 2))
+            gap = lambda q: float(
+                np.mean((factor[rows] * alpha_of_age(spread[rows], age[rows], q, model.epsilon) - hit[rows]) ** 2)
+            )
             value = fit_scalar(gap, low, high)
             fitted[name], rows_used[name] = round(value, 3), (int(rows.sum()), round(float(old[rows].mean()), 4))
             if value < low * 1.05 or value > high / 1.05:
                 at_limit.append(name)
-            confidence = np.where(label == name, factor * alpha_of_age(spread, age, fitted[name], model.epsilon), confidence)
-        out.update(fitted_q=fitted, fitted_rows=rows_used, fitted_at_limit=at_limit,
-                   fitted_error=round(expected_calibration_error(confidence, hit), 4), fitted_brier=round(brier_score(confidence, hit), 4))
+            confidence = np.where(
+                label == name, factor * alpha_of_age(spread, age, fitted[name], model.epsilon), confidence
+            )
+        out.update(
+            fitted_q=fitted,
+            fitted_rows=rows_used,
+            fitted_at_limit=at_limit,
+            fitted_error=round(expected_calibration_error(confidence, hit), 4),
+            fitted_brier=round(brier_score(confidence, hit), 4),
+        )
     return out
 
 
@@ -322,36 +402,84 @@ def _q_options(pairs: list[str]) -> dict:
         except ValueError:
             raise ValueError("--q needs CLASS=VALUE, for example --q passenger_car=1.0 (got %r)" % pair) from None
         if name not in Q_BY_CLASS:
-            raise ValueError("--q: %r is not a class of the observations. The classes are: %s" % (name, ", ".join(sorted(Q_BY_CLASS))))
+            raise ValueError(
+                "--q: %r is not a class of the observations. The classes are: %s"
+                % (name, ", ".join(sorted(Q_BY_CLASS)))
+            )
         values[name] = number
     return values
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Discount the existence evidence of every object of an exported run by its age, check it, "
-                                             "and compare how right the belief is with full trust, a hard cutoff and the discount.")
+    ap = argparse.ArgumentParser(
+        description="Discount the existence evidence of every object of an exported run by its age, check it, "
+        "and compare how right the belief is with full trust, a hard cutoff and the discount."
+    )
     ap.add_argument("run_dir", help="folder with observations.parquet and truth.parquet (written by aoc-export)")
-    ap.add_argument("--epsilon", type=float, default=theory.EPS, help="tolerance on the place of an object in m (default %.1f)" % theory.EPS)
-    ap.add_argument("--q", action="append", default=[], metavar="CLASS=VALUE",
-                    help="motion value of the reliability curve for one class, for example --q passenger_car=1.0 (can be given several times)")
+    ap.add_argument(
+        "--epsilon",
+        type=float,
+        default=theory.EPS,
+        help="tolerance on the place of an object in m (default %.1f)" % theory.EPS,
+    )
+    ap.add_argument(
+        "--q",
+        action="append",
+        default=[],
+        metavar="CLASS=VALUE",
+        help="motion value of the reliability curve for one class, for example --q passenger_car=1.0 (can be given "
+        "several times)",
+    )
     ap.add_argument("--cutoff", type=float, default=1.0, help="age limit of the hard cutoff in s (default 1.0)")
-    ap.add_argument("--hold", type=float, default=None,
-                    help="forget a received object when it is older than this value in s (default: keep it until the end of the run)")
-    ap.add_argument("--no-sender-confidence", action="store_true", help="do not multiply by the confidence declared by the sender")
-    ap.add_argument("--fit", action="store_true", help="also search the motion value that fits this run best (smallest Brier score)")
-    ap.add_argument("--motion", action="store_true", help="also measure how the objects really move, on the ground truth of the run")
-    ap.add_argument("--drop-unmatched", action="store_true", help="leave out the rows without a true object or without a time")
-    ap.add_argument("--weather", default=None, help="weather of the replay and of the sensor tables: clear or rain (default: the one of the run, else clear)")
-    ap.add_argument("--no-sensor-tables", action="store_true", help="no sensor tables: every logged sensor row is kept and every sensor is fully reliable")
+    ap.add_argument(
+        "--hold",
+        type=float,
+        default=None,
+        help="forget a received object when it is older than this value in s (default: keep it until the end of the "
+        "run)",
+    )
+    ap.add_argument(
+        "--no-sender-confidence", action="store_true", help="do not multiply by the confidence declared by the sender"
+    )
+    ap.add_argument(
+        "--fit", action="store_true", help="also search the motion value that fits this run best (smallest Brier score)"
+    )
+    ap.add_argument(
+        "--motion", action="store_true", help="also measure how the objects really move, on the ground truth of the run"
+    )
+    ap.add_argument(
+        "--drop-unmatched", action="store_true", help="leave out the rows without a true object or without a time"
+    )
+    ap.add_argument(
+        "--weather",
+        default=None,
+        help="weather of the replay and of the sensor tables: clear or rain (default: the one of the run, else clear)",
+    )
+    ap.add_argument(
+        "--no-sensor-tables",
+        action="store_true",
+        help="no sensor tables: every logged sensor row is kept and every sensor is fully reliable",
+    )
     args = ap.parse_args(argv)
     try:
-        model = TrustModel(epsilon=args.epsilon, q_by_class=_q_options(args.q), cutoff_age=args.cutoff,
-                           use_sender_confidence=not args.no_sender_confidence)
+        model = TrustModel(
+            epsilon=args.epsilon,
+            q_by_class=_q_options(args.q),
+            cutoff_age=args.cutoff,
+            use_sender_confidence=not args.no_sender_confidence,
+        )
         if args.hold is not None and not args.hold > 0.0:
             raise ValueError("--hold must be a positive number of seconds")
-        run = load_run(args.run_dir, noise=NoiseModel(), missing="drop" if args.drop_unmatched else "raise", weather=args.weather,
-                       sensors=not args.no_sensor_tables)
-        motion = true_motion(run.truth, epsilon=model.epsilon) if args.motion else None          # first: it is fast and can refuse the run
+        run = load_run(
+            args.run_dir,
+            noise=NoiseModel(),
+            missing="drop" if args.drop_unmatched else "raise",
+            weather=args.weather,
+            sensors=not args.no_sensor_tables,
+        )
+        motion = (
+            true_motion(run.truth, epsilon=model.epsilon) if args.motion else None
+        )  # first: it is fast and can refuse the run
         c = check_run(run, model, hold=args.hold, fit=args.fit)
     except (FileNotFoundError, ValueError) as err:
         print("ERROR: %s" % err, file=sys.stderr)
@@ -363,39 +491,98 @@ def main(argv=None) -> int:
     limit = "%g s" % model.cutoff_age
     print("B5 DISCOUNT CHECK")
     print("  run:                 %s" % run.info.get("run_id", os.path.abspath(args.run_dir)))
-    print("  model:               tolerance %.1f m, motion values %s, sender confidence %s"
-          % (model.epsilon, "of the theory note" if not changed else "changed: " + ", ".join("%s %g" % item for item in sorted(changed.items())),
-             "used" if model.use_sender_confidence else "not used"))
-    print("  memory:              a received object is %s"
-          % ("kept until the end of the run, however old" if args.hold is None else "forgotten when it is older than %g s" % args.hold))
-    print("  objects:             %d in %d ticks of %d vehicles, in %.1f s" % (c["objects"], c["ticks"], len(run.egos), c["seconds"]))
+    print(
+        "  model:               tolerance %.1f m, motion values %s, sender confidence %s"
+        % (
+            model.epsilon,
+            "of the theory note"
+            if not changed
+            else "changed: " + ", ".join("%s %g" % item for item in sorted(changed.items())),
+            "used" if model.use_sender_confidence else "not used",
+        )
+    )
+    print(
+        "  memory:              a received object is %s"
+        % (
+            "kept until the end of the run, however old"
+            if args.hold is None
+            else "forgotten when it is older than %g s" % args.hold
+        )
+    )
+    print(
+        "  objects:             %d in %d ticks of %d vehicles, in %.1f s"
+        % (c["objects"], c["ticks"], len(run.egos), c["seconds"])
+    )
     if c["objects"]:
         share_old = c["received_old"] / c["received"] if c["received"] else None
         print("  received objects:    %d, of which %s are older than %s" % (c["received"], percent(share_old), limit))
-        print("  really there:        %s of the received objects up to %s, %s of the older ones (true object within %.1f m of the predicted place)"
-              % (percent(c["there_young"]), limit, percent(c["there_old"]), model.epsilon))
+        print(
+            "  really there:        %s of the received objects up to %s, %s of the older ones (true object within "
+            "%.1f m of the predicted place)"
+            % (percent(c["there_young"]), limit, percent(c["there_old"]), model.epsilon)
+        )
         if c["gone"]:
-            print("                       %d objects have no true object at the time of the tick: they count as not there" % c["gone"])
-        print("  reliability alpha:   mean %s up to %s, %s for the older ones" % (number(c["alpha_young"]), limit, number(c["alpha_old"])))
+            print(
+                "                       %d objects have no true object at the time of the tick: they count as not there"
+                % c["gone"]
+            )
+        print(
+            "  reliability alpha:   mean %s up to %s, %s for the older ones"
+            % (number(c["alpha_young"]), limit, number(c["alpha_old"]))
+        )
         print("  how right is the belief that the object exists (every object, one source at a time; 0 is perfect):")
         print("      %-24s %17s   %11s" % ("", "calibration error", "Brier score"))
         for law in ("full_trust", "cutoff", "aoc"):
-            print("      %-24s %17s   %11s" % (LAW_NAMES[law], number(c["calibration_error"][law]), number(c["brier"][law])))
+            print(
+                "      %-24s %17s   %11s"
+                % (LAW_NAMES[law], number(c["calibration_error"][law]), number(c["brier"][law]))
+            )
         if args.fit:
-            print("  best fit of the motion value on this run (smallest Brier score over the received objects of the class):")
+            print(
+                "  best fit of the motion value on this run (smallest Brier score over the received objects of the "
+                "class):"
+            )
             for name, value in c["fitted_q"].items():
                 rows, share_old = c["fitted_rows"][name]
-                note = ". This is a limit of the search: the run cannot give the value" if name in c["fitted_at_limit"] else ""
-                print("      %s %g, from %d received objects (%s older than %s)%s" % (name, value, rows, percent(share_old), limit, note))
+                note = (
+                    ". This is a limit of the search: the run cannot give the value"
+                    if name in c["fitted_at_limit"]
+                    else ""
+                )
+                print(
+                    "      %s %g, from %d received objects (%s older than %s)%s"
+                    % (name, value, rows, percent(share_old), limit, note)
+                )
             if c["fitted_q"]:
-                print("      %-24s %17s   %11s" % ("with it, " + LAW_NAMES["aoc"].split(" (")[0], number(c["fitted_error"]), number(c["fitted_brier"])))
+                print(
+                    "      %-24s %17s   %11s"
+                    % (
+                        "with it, " + LAW_NAMES["aoc"].split(" (")[0],
+                        number(c["fitted_error"]),
+                        number(c["fitted_brier"]),
+                    )
+                )
     if motion is not None:
         print("  true motion (a perfect constant-velocity prediction against the ground truth, no sensor noise):")
         for line in motion.itertuples():
             if line.n:
-                print("      %.1f s ahead: error per axis %.2f m (motion value %.1f), median error %.2f m, within %.1f m: %s (a Gaussian error of this size: %s)"
-                      % (line.horizon, line.spread, line.q_effective, line.median_error, model.epsilon, percent(line.within), percent(line.within_if_gaussian)))
-    print("  result:              %s%s" % (c["result"], "" if not c["problems"] else " (" + "; ".join(c["problems"]) + ")"))
+                print(
+                    "      %.1f s ahead: error per axis %.2f m (motion value %.1f), median error %.2f m, within %.1f "
+                    "m: %s (a Gaussian error of this size: %s)"
+                    % (
+                        line.horizon,
+                        line.spread,
+                        line.q_effective,
+                        line.median_error,
+                        model.epsilon,
+                        percent(line.within),
+                        percent(line.within_if_gaussian),
+                    )
+                )
+    print(
+        "  result:              %s%s"
+        % (c["result"], "" if not c["problems"] else " (" + "; ".join(c["problems"]) + ")")
+    )
     return 0 if not c["problems"] else 3
 
 

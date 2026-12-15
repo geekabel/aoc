@@ -1,4 +1,7 @@
-"""Calibration error of a confidence: among the objects given a confidence near 0.8, about 80 % should really be there."""
+"""Calibration error of a confidence: among the objects given a
+confidence near 0.8, about 80 % should really be there.
+"""
+
 from __future__ import annotations
 
 import numpy as np
@@ -15,7 +18,7 @@ class CalibrationIntervals:
         self.count = np.zeros(self.intervals, dtype=np.int64)
         self.confidence = np.zeros(self.intervals)
         self.hits = np.zeros(self.intervals)
-        self.squared = 0.0                                    # sum of (confidence - hit)^2, for the Brier score
+        self.squared = 0.0  # sum of (confidence - hit)^2, for the Brier score
 
     def add(self, confidence, hit) -> None:
         confidence = np.asarray(confidence, dtype=float).ravel()
@@ -29,7 +32,9 @@ class CalibrationIntervals:
         if not np.isin(hit, (0.0, 1.0)).all():
             raise ValueError("the hits must be True or False (1 or 0)")
         self.squared += float(((confidence - hit) ** 2).sum())
-        index = np.clip((np.clip(confidence, 0.0, 1.0) * self.intervals).astype(np.int64), 0, self.intervals - 1)      # a confidence of 1 is in the last bin
+        index = np.clip(
+            (np.clip(confidence, 0.0, 1.0) * self.intervals).astype(np.int64), 0, self.intervals - 1
+        )  # a confidence of 1 is in the last bin
         self.count += np.bincount(index, minlength=self.intervals)
         self.confidence += np.bincount(index, weights=confidence, minlength=self.intervals)
         self.hits += np.bincount(index, weights=hit, minlength=self.intervals)
@@ -51,10 +56,20 @@ class CalibrationIntervals:
         return self.squared / self.total if self.total else float("nan")
 
     def table(self) -> list[dict]:
-        """One line per interval that holds objects: its limits, the number of objects, the mean confidence, the share really there."""
-        return [dict(low=b / self.intervals, high=(b + 1) / self.intervals, count=int(self.count[b]),
-                     confidence=float(self.confidence[b] / self.count[b]), frequency=float(self.hits[b] / self.count[b]))
-                for b in range(self.intervals) if self.count[b]]
+        """One line per interval that holds objects: its limits, the number of objects, the mean confidence, the share
+        really there.
+        """
+        return [
+            dict(
+                low=b / self.intervals,
+                high=(b + 1) / self.intervals,
+                count=int(self.count[b]),
+                confidence=float(self.confidence[b] / self.count[b]),
+                frequency=float(self.hits[b] / self.count[b]),
+            )
+            for b in range(self.intervals)
+            if self.count[b]
+        ]
 
 
 def expected_calibration_error(confidence, hit, intervals: int = 10) -> float:
@@ -72,9 +87,15 @@ def brier_score(confidence, hit) -> float:
 
 
 def fit_scalar(error, low: float, high: float) -> float:
-    """The value between ``low`` and ``high`` that gives the smallest error. ``error`` takes one number and returns one number."""
+    """The value between ``low`` and ``high`` that gives the smallest error. ``error`` takes one number and returns one
+    number.
+    """
     if not 0.0 < low < high:
         raise ValueError("the limits must be positive, the low one below the high one")
-    best = optimize.minimize_scalar(lambda u: error(float(np.exp(u))), bounds=(np.log(low), np.log(high)), method="bounded",
-                                    options=dict(xatol=1e-4))
+    best = optimize.minimize_scalar(
+        lambda u: error(float(np.exp(u))),
+        bounds=(np.log(low), np.log(high)),
+        method="bounded",
+        options=dict(xatol=1e-4),
+    )
     return float(np.exp(best.x))

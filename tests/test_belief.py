@@ -1,4 +1,5 @@
 """Tests of the mass functions (task B4)."""
+
 import itertools
 
 import numpy as np
@@ -67,7 +68,9 @@ def test_simple_support():
     assert belief.is_valid(EXISTENCE, table).all()
     on_two = belief.simple_support(CLASS, ("car", "truck"), 0.6)
     assert on_two.shape == (1, 16) and on_two[0, 3] == pytest.approx(0.6) and on_two[0, 15] == pytest.approx(0.4)
-    assert np.allclose(belief.simple_support(EXISTENCE, ("E", "notE"), 0.3), [[0, 0, 0, 1]])      # support for the whole frame says nothing
+    assert np.allclose(
+        belief.simple_support(EXISTENCE, ("E", "notE"), 0.3), [[0, 0, 0, 1]]
+    )  # support for the whole frame says nothing
     for bad in ([1.2], [-0.1], [np.nan]):
         with pytest.raises(ValueError, match="between 0 and 1"):
             belief.simple_support(EXISTENCE, "E", bad)
@@ -134,7 +137,7 @@ def test_laws_that_every_mass_function_obeys(frame):
         others = [e for e in frame.elements if e != element]
         bel, pl = belief.belief(frame, table, element), belief.plausibility(frame, table, element)
         assert (bel <= bet[:, position] + 1e-12).all() and (bet[:, position] <= pl + 1e-12).all()
-        assert np.allclose(pl, 1.0 - belief.belief(frame, table, others))          # plausible = not certainly something else
+        assert np.allclose(pl, 1.0 - belief.belief(frame, table, others))  # plausible = not certainly something else
     assert np.allclose(belief.belief(frame, table, frame.elements), 1.0)
     assert np.allclose(belief.plausibility(frame, table, frame.elements), 1.0)
 
@@ -142,8 +145,8 @@ def test_laws_that_every_mass_function_obeys(frame):
 def test_pignistic_leaves_the_conflict_out():
     m = np.array([[0.5, 0.4, 0.0, 0.1], [1.0, 0.0, 0.0, 0.0]])
     bet = belief.pignistic(EXISTENCE, m)
-    assert bet[0] == pytest.approx([0.9, 0.1])                 # (0.4 + 0.05) / 0.5 and 0.05 / 0.5
-    assert np.isnan(bet[1]).all()                              # nothing but conflict: no probability can be given
+    assert bet[0] == pytest.approx([0.9, 0.1])  # (0.4 + 0.05) / 0.5 and 0.05 / 0.5
+    assert np.isnan(bet[1]).all()  # nothing but conflict: no probability can be given
     assert belief.conflict(EXISTENCE, m).tolist() == [0.5, 1.0]
 
 
@@ -159,7 +162,9 @@ def test_readings_agree_with_the_library_dst_py_of_godwin():
         table = random_masses(frame, 30, rng)
         sets = [frame.subset(a) for a in range(1, frame.n_sets)]
         for row in table:
-            theirs = ds.MassFunction({tuple(sorted(s)): float(row[frame.index(s)]) for s in sets}, frozenset(frame.elements))
+            theirs = ds.MassFunction(
+                {tuple(sorted(s)): float(row[frame.index(s)]) for s in sets}, frozenset(frame.elements)
+            )
             for target in sets:
                 assert belief.belief(frame, row, target)[0] == pytest.approx(theirs.belief(target))
                 assert belief.plausibility(frame, row, target)[0] == pytest.approx(theirs.plausibility(target))

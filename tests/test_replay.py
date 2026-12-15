@@ -1,4 +1,5 @@
 """Tests of the replay loader (task B2)."""
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -37,7 +38,7 @@ def test_load_without_noise_keeps_the_logged_values(exported_runs):
     plain = load_run(folder, noise=None)
     logged = pd.read_parquet(folder / "observations.parquet")
     assert plain.noise is None
-    pd.testing.assert_frame_equal(plain.obs.drop(columns="range_m"), logged)        # the sensor tables add range_m only
+    pd.testing.assert_frame_equal(plain.obs.drop(columns="range_m"), logged)  # the sensor tables add range_m only
 
 
 def test_load_of_a_folder_without_export_fails_clearly(tmp_path):
@@ -58,7 +59,7 @@ def test_every_row_is_delivered_exactly_once(run, ticks):
         new = pd.concat([tick.v2x_new for tick in ticks[ego]])
         assert sorted(local.index) == sorted(obs.index[mine & ~is_v2x])
         assert sorted(new.index) == sorted(obs.index[mine & is_v2x & ~own])
-    assert (is_v2x & own).sum() == 230                         # CPM objects that describe their receiver
+    assert (is_v2x & own).sum() == 230  # CPM objects that describe their receiver
 
 
 def test_ticks_are_regular_and_cover_the_run(run, ticks):
@@ -102,7 +103,7 @@ def test_hold_drops_the_old_objects(run, ticks):
         assert (short.v2x["age_now"] <= 1.0 + 1e-6).all()
         assert sorted(short.v2x.index) == sorted(full.v2x.index[full.v2x["age_now"] <= 1.0 + 1e-9])
         dropped += len(full.v2x) - len(short.v2x)
-    assert dropped > 0                                          # the sample does hold objects older than 1 s
+    assert dropped > 0  # the sample does hold objects older than 1 s
 
 
 def test_objects_about_the_receiver_can_be_kept(run):
@@ -116,7 +117,7 @@ def test_start_and_end_times(run, ticks):
     part = list(run.replay("flow0.0", t_start=8.0, t_end=9.0))
     assert [round(tick.t, 1) for tick in part] == [round(8.0 + 0.1 * i, 1) for i in range(11)]
     full_at_8 = next(tick for tick in ticks["flow0.0"] if abs(tick.t - 8.0) < 1e-9)
-    assert sorted(part[0].v2x.index) == sorted(full_at_8.v2x.index)       # CPMs received before the start are known
+    assert sorted(part[0].v2x.index) == sorted(full_at_8.v2x.index)  # CPMs received before the start are known
 
 
 def test_longer_period_still_delivers_every_row(run, ticks):
@@ -190,22 +191,22 @@ def broken_runs(run):
     obs, truth, model = run.obs, run.truth, run.noise
     rng = np.random.default_rng(0)
 
-    shifted = truth.assign(x=truth["x"] + 100.0)                                    # the truth table moved by 100 m
+    shifted = truth.assign(x=truth["x"] + 100.0)  # the truth table moved by 100 m
     yield "truth moved", Run(obs=obs, truth=shifted, noise=model)
 
-    per_row = obs.assign(x=obs["gt_x"] + 0.3 * rng.standard_normal(len(obs)))        # noise drawn per row
+    per_row = obs.assign(x=obs["gt_x"] + 0.3 * rng.standard_normal(len(obs)))  # noise drawn per row
     yield "noise per row", Run(obs=per_row, truth=truth, noise=model)
 
-    linked = obs.assign(y=obs["gt_y"] + (obs["x"] - obs["gt_x"]))                    # same error on x and y
+    linked = obs.assign(y=obs["gt_y"] + (obs["x"] - obs["gt_x"]))  # same error on x and y
     yield "linked errors", Run(obs=linked, truth=truth, noise=model)
 
-    large = obs.assign(x=obs["gt_x"] + 3.0 * (obs["x"] - obs["gt_x"]))               # noise 3 times too large
+    large = obs.assign(x=obs["gt_x"] + 3.0 * (obs["x"] - obs["gt_x"]))  # noise 3 times too large
     yield "noise too large", Run(obs=large, truth=truth, noise=model)
 
-    few = large[large["rx_station"] == "flow0.4"]                                    # the same on a small part
+    few = large[large["rx_station"] == "flow0.4"]  # the same on a small part
     yield "noise too large, few rows", Run(obs=few, truth=truth, noise=model)
 
-    biased = obs.assign(vx=obs["vx"] + 0.2)                                          # speed error with a mean
+    biased = obs.assign(vx=obs["vx"] + 0.2)  # speed error with a mean
     yield "biased", Run(obs=biased, truth=truth, noise=model)
 
     yield "empty", Run(obs=obs.iloc[:0], truth=truth, noise=model)
@@ -251,17 +252,36 @@ def row(**values):
 def hand_made_run():
     cpm = dict(src="v2x", meas_src="radar", gt_match_id="car")
     rows = [
-        row(src="radar", meas_src="radar", sensor="front", obj_id="7", gt_match_id="car", t_sim=1.0, t_rx=1.0, t_meas=1.0),
+        row(
+            src="radar",
+            meas_src="radar",
+            sensor="front",
+            obj_id="7",
+            gt_match_id="car",
+            t_sim=1.0,
+            t_rx=1.0,
+            t_meas=1.0,
+        ),
         row(tx_station="A", obj_id="1", t_rx=1.05, t_meas=1.0, **cpm),
-        row(tx_station="B", obj_id="1", t_rx=1.07, t_meas=0.9, **cpm),       # same object id, other sender: another key
-        row(tx_station="A", obj_id="1", t_rx=1.25, t_meas=1.2, **cpm),       # newer measurement from A
-        row(tx_station="A", obj_id="1", t_rx=1.35, t_meas=1.1, **cpm),       # late arrival of an older measurement: ignored
-        row(tx_station="A", obj_id="2", t_rx=1.40, t_meas=1.3, **cpm),       # exactly on a tick
+        row(tx_station="B", obj_id="1", t_rx=1.07, t_meas=0.9, **cpm),  # same object id, other sender: another key
+        row(tx_station="A", obj_id="1", t_rx=1.25, t_meas=1.2, **cpm),  # newer measurement from A
+        row(tx_station="A", obj_id="1", t_rx=1.35, t_meas=1.1, **cpm),  # late arrival of an older measurement: ignored
+        row(tx_station="A", obj_id="2", t_rx=1.40, t_meas=1.3, **cpm),  # exactly on a tick
     ]
     obs = pd.DataFrame(rows)
     steps = np.round(np.arange(0.5, 2.01, 0.1), 1)
-    truth = pd.DataFrame({"t": np.tile(steps, 2), "obj_id": np.repeat(["car", "ego"], len(steps)),
-                          "x": 0.0, "y": 0.0, "vx": 1.0, "vy": 0.0, "speed": 1.0, "heading_deg": 90.0})
+    truth = pd.DataFrame(
+        {
+            "t": np.tile(steps, 2),
+            "obj_id": np.repeat(["car", "ego"], len(steps)),
+            "x": 0.0,
+            "y": 0.0,
+            "vx": 1.0,
+            "vy": 0.0,
+            "speed": 1.0,
+            "heading_deg": 90.0,
+        }
+    )
     return Run(obs=obs, truth=truth)
 
 
@@ -275,10 +295,10 @@ def test_known_objects_step_by_step():
 
     assert len(ticks[1.0].local) == 1 and len(ticks[1.0].v2x) == 0
     assert known(1.1) == [("A", "1", 1.0, 0.1), ("B", "1", 0.9, 0.2)]
-    assert known(1.2) == [("A", "1", 1.0, 0.2), ("B", "1", 0.9, 0.3)]                 # nothing new: the ages grow
+    assert known(1.2) == [("A", "1", 1.0, 0.2), ("B", "1", 0.9, 0.3)]  # nothing new: the ages grow
     assert known(1.3) == [("A", "1", 1.2, 0.1), ("B", "1", 0.9, 0.4)]
     assert known(1.4) == [("A", "1", 1.2, 0.2), ("A", "2", 1.3, 0.1), ("B", "1", 0.9, 0.5)]
-    assert len(ticks[1.4].v2x_new) == 2                                               # the late arrival is still delivered as new
+    assert len(ticks[1.4].v2x_new) == 2  # the late arrival is still delivered as new
     assert known(2.0) == [("A", "1", 1.2, 0.8), ("A", "2", 1.3, 0.7), ("B", "1", 0.9, 1.1)]
     assert ticks[1.5].ego_state == {"x": 0.0, "y": 0.0, "vx": 1.0, "vy": 0.0, "speed": 1.0, "heading_deg": 90.0}
     assert ticks[1.5].truth["obj_id"].tolist() == ["car"]
@@ -287,8 +307,10 @@ def test_known_objects_step_by_step():
 def test_two_copies_of_one_measurement_the_last_received_wins():
     run = hand_made_run()
     cpm = dict(src="v2x", meas_src="radar", gt_match_id="car", tx_station="C", obj_id="9")
-    extra = [row(t_rx=1.05, t_meas=1.0, cbr=0.1, **cpm),
-             row(t_rx=1.25, t_meas=1.0 - 1e-16, cbr=0.2, **cpm)]                   # the same time, written one bit lower
+    extra = [
+        row(t_rx=1.05, t_meas=1.0, cbr=0.1, **cpm),
+        row(t_rx=1.25, t_meas=1.0 - 1e-16, cbr=0.2, **cpm),
+    ]  # the same time, written one bit lower
     run = Run(obs=pd.DataFrame(run.obs.to_dict("records") + extra), truth=run.truth)
     ticks = {round(tick.t, 1): tick for tick in run.replay("ego")}
     from_c = ticks[1.3].v2x[ticks[1.3].v2x["tx_station"] == "C"]
@@ -297,8 +319,8 @@ def test_two_copies_of_one_measurement_the_last_received_wins():
 
 def test_known_objects_with_a_hold_time():
     ticks = {round(tick.t, 1): tick for tick in hand_made_run().replay("ego", hold=0.5)}
-    assert sorted(ticks[1.4].v2x["tx_station"]) == ["A", "A", "B"]                    # B is 0.5 s old: still in
-    assert sorted(ticks[1.5].v2x["tx_station"]) == ["A", "A"]                         # B is 0.6 s old: out
+    assert sorted(ticks[1.4].v2x["tx_station"]) == ["A", "A", "B"]  # B is 0.5 s old: still in
+    assert sorted(ticks[1.5].v2x["tx_station"]) == ["A", "A"]  # B is 0.6 s old: out
     assert len(ticks[1.9].v2x) == 0
 
 
@@ -310,13 +332,13 @@ def test_a_cpm_received_after_the_receiver_left_is_counted_not_a_problem():
     assert check_run(run)["result"] == "PASS"
     last = float(run.truth.loc[run.truth["obj_id"] == "c2", "t"].max())
     late = run.obs[(run.obs["src"] == "v2x") & (run.obs["rx_station"] == "c2")].iloc[[-1]].copy()
-    late["t_sim"] = late["t_rx"] = last + 0.05                       # received after the last true step of c2
+    late["t_sim"] = late["t_rx"] = last + 0.05  # received after the last true step of c2
     late.index = [run.obs.index.max() + 1]
     with_late = Run(obs=pd.concat([run.obs, late]), truth=run.truth, noise=run.noise, info=run.info)
     c = check_run(with_late)
     assert c["result"] == "PASS" and c["v2x_rows_after_the_receiver_left"] == 1
     early = late.copy()
-    early["t_sim"] = early["t_rx"] = last - 0.05                     # received before it: must be replayed
+    early["t_sim"] = early["t_rx"] = last - 0.05  # received before it: must be replayed
     early.index = [run.obs.index.max() + 2]
     c = check_run(Run(obs=pd.concat([run.obs, early]), truth=run.truth, noise=run.noise, info=run.info))
     assert c["v2x_rows_after_the_receiver_left"] == 0 and c["result"] == "PASS"
