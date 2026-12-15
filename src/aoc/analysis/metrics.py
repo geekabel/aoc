@@ -1,4 +1,7 @@
-"""The metrics of a run: the whole pipeline (align, associate, evidence, discount, fuse) run for each way to handle trust."""
+"""The metrics of a run: the whole pipeline (align, associate, evidence, discount, fuse) run for each way to handle
+trust.
+"""
+
 from __future__ import annotations
 
 import argparse
@@ -21,26 +24,31 @@ from ..fusion.replay import Run, load_run
 from .calibration import CalibrationIntervals
 
 WAYS = ("B0", "B1", "B2", "B3", "B4")
-WAY_NAMES = {"B0": "full trust", "B1": "hard cutoff at 1 s", "B2": "Bayesian inflation", "B3": "AoC (discount, cautious rule)",
-             "B4": "ablation (discount, Dempster only)"}
+WAY_NAMES = {
+    "B0": "full trust",
+    "B1": "hard cutoff at 1 s",
+    "B2": "Bayesian inflation",
+    "B3": "AoC (discount, cautious rule)",
+    "B4": "ablation (discount, Dempster only)",
+}
 
 
 @dataclass(frozen=True)
 class EvaluationModel:
     """The settings of the evaluation."""
 
-    hold: float | None = 5.0                  # a received object older than this (s) is forgotten
-    epsilon: float = 1.5                      # tolerance on the position (m): half a lane
-    radius: float = 200.0                     # range of the awareness ratio (m)
-    known_belief: float = 0.5                 # a true object is known when a fused object within epsilon has this belief
-    confident_belief: float = 0.9             # the belief the time to confident waits for
-    left_for: float = 1.0                     # an object out of the simulation for longer than this (s) has left
-    trust: TrustModel = TrustModel()          # the trust model (its law must be "aoc")
+    hold: float | None = 5.0  # a received object older than this (s) is forgotten
+    epsilon: float = 1.5  # tolerance on the position (m): half a lane
+    radius: float = 200.0  # range of the awareness ratio (m)
+    known_belief: float = 0.5  # a true object is known when a fused object within epsilon has this belief
+    confident_belief: float = 0.9  # the belief the time to confident waits for
+    left_for: float = 1.0  # an object out of the simulation for longer than this (s) has left
+    trust: TrustModel = TrustModel()  # the trust model (its law must be "aoc")
     combination: CombinationModel = CombinationModel()  # the combination model
     association: AssociationConfig | None = None  # the association settings
-    evidence: EvidenceModel | None = None     # the evidence model
+    evidence: EvidenceModel | None = None  # the evidence model
     kinematics: KinematicsModel = KinematicsModel()  # the kinematic fusion
-    period: float = 0.1                       # the fusion period (s)
+    period: float = 0.1  # the fusion period (s)
 
     def __post_init__(self):
         if self.hold is not None and not self.hold > 0.0:
@@ -60,7 +68,7 @@ class _Collector:
         self.calibration = CalibrationIntervals()
         self.pl_sum = 0.0
         self.bel_sum = 0.0
-        self.plausibility_sum = np.zeros(10)                     # sum of the plausibilities per interval of the belief, for the coverage
+        self.plausibility_sum = np.zeros(10)  # sum of the plausibilities per interval of the belief, for the coverage
         self.n = 0
         self.known = 0
         self.in_range = 0
@@ -90,22 +98,36 @@ class _Collector:
         for b in range(10):
             count = self.calibration.count[b]
             if count:
-                mean_bel, freq, mean_pl = self.calibration.confidence[b] / count, self.calibration.hits[b] / count, self.plausibility_sum[b] / count
+                mean_bel, freq, mean_pl = (
+                    self.calibration.confidence[b] / count,
+                    self.calibration.hits[b] / count,
+                    self.plausibility_sum[b] / count,
+                )
                 if mean_bel - 1e-9 <= freq <= mean_pl + 1e-9:
                     covered += count
         return covered / self.n
 
     def row(self) -> dict:
         n = self.n
-        return dict(fused_objects=n, calibration_error=round(self.calibration.error(), 4) if n else None, brier=round(self.calibration.brier(), 4) if n else None,
-                    coverage=round(self.coverage(), 4) if n else None, sharpness=round((self.pl_sum - self.bel_sum) / n, 4) if n else None,
-                    awareness_ratio=round(self.known / self.in_range, 4) if self.in_range else None, objects_in_range=self.in_range,
-                    rmse=round(float(np.sqrt(self.se / (2 * self.n_there))), 4) if self.n_there else None, really_there=self.n_there,
-                    stale_rate=round(self.stale_sum / self.n_stale, 4) if self.n_stale else None, stale_objects=self.n_stale,
-                    ghost_rate=round(self.ghost_sum / self.n_ghost, 4) if self.n_ghost else None, ghost_objects=self.n_ghost,
-                    wrong_groups=self.wrong, entries=self.entries,
-                    time_to_confident=round(float(np.median(self.confident_times)), 3) if self.confident_times else None,
-                    confident_share=round(len(self.confident_times) / self.entries, 4) if self.entries else None)
+        return dict(
+            fused_objects=n,
+            calibration_error=round(self.calibration.error(), 4) if n else None,
+            brier=round(self.calibration.brier(), 4) if n else None,
+            coverage=round(self.coverage(), 4) if n else None,
+            sharpness=round((self.pl_sum - self.bel_sum) / n, 4) if n else None,
+            awareness_ratio=round(self.known / self.in_range, 4) if self.in_range else None,
+            objects_in_range=self.in_range,
+            rmse=round(float(np.sqrt(self.se / (2 * self.n_there))), 4) if self.n_there else None,
+            really_there=self.n_there,
+            stale_rate=round(self.stale_sum / self.n_stale, 4) if self.n_stale else None,
+            stale_objects=self.n_stale,
+            ghost_rate=round(self.ghost_sum / self.n_ghost, 4) if self.n_ghost else None,
+            ghost_objects=self.n_ghost,
+            wrong_groups=self.wrong,
+            entries=self.entries,
+            time_to_confident=round(float(np.median(self.confident_times)), 3) if self.confident_times else None,
+            confident_share=round(len(self.confident_times) / self.entries, 4) if self.entries else None,
+        )
 
 
 def network_values(run: Run, egos=None, t_start: float | None = None) -> dict:
@@ -120,7 +142,9 @@ def network_values(run: Run, egos=None, t_start: float | None = None) -> dict:
     received = (obs["src"] == "v2x").to_numpy(dtype=bool, na_value=False)
 
     def one_per(column: str, keys: list[str], rows=None) -> np.ndarray:
-        """The values of a column, one per combination of the keys (a tick with 15 objects counts once, not 15 times)."""
+        """The values of a column, one per combination of the keys (a tick
+        with 15 objects counts once, not 15 times).
+        """
         if column not in obs.columns:
             return np.full(0, np.nan)
         part = obs if rows is None else obs[rows]
@@ -128,17 +152,29 @@ def network_values(run: Run, egos=None, t_start: float | None = None) -> dict:
         part = part.dropna(subset=[column]).drop_duplicates(subset=keys) if keys else part
         return part[column].to_numpy(dtype=float, na_value=np.nan)
 
-    cbr = one_per("cbr", ["rx_station", "t_sim"])                                  # one value per vehicle and per time
-    pdr = one_per("pdr_window", ["rx_station", "tx_station", "t_rx"], received)    # one value per received message
+    cbr = one_per("cbr", ["rx_station", "t_sim"])  # one value per vehicle and per time
+    pdr = one_per("pdr_window", ["rx_station", "tx_station", "t_rx"], received)  # one value per received message
     age = obs["age"].to_numpy(dtype=float, na_value=np.nan)[received]
-    return dict(cbr=cbr[np.isfinite(cbr)], pdr=pdr[np.isfinite(pdr)], age=age[np.isfinite(age)], received_rows=int(received.sum()))
+    return dict(
+        cbr=cbr[np.isfinite(cbr)],
+        pdr=pdr[np.isfinite(pdr)],
+        age=age[np.isfinite(age)],
+        received_rows=int(received.sum()),
+    )
 
 
 def network_summary(values: dict) -> dict:
-    """The network metrics from the raw values: mean channel busy ratio, mean delivery ratio, median and 95th percentile of the age."""
+    """The network metrics from the raw values: mean channel busy ratio, mean delivery ratio, median and 95th percentile
+    of the age.
+    """
     quiet = lambda v, f: round(float(f(v)), 4) if len(v) else None
-    return dict(cbr_mean=quiet(values["cbr"], np.mean), pdr_mean=quiet(values["pdr"], np.mean), age_median=quiet(values["age"], np.median),
-                age_p95=quiet(values["age"], lambda v: np.percentile(v, 95)), received_rows=int(values["received_rows"]))
+    return dict(
+        cbr_mean=quiet(values["cbr"], np.mean),
+        pdr_mean=quiet(values["pdr"], np.mean),
+        age_median=quiet(values["age"], np.median),
+        age_p95=quiet(values["age"], lambda v: np.percentile(v, 95)),
+        received_rows=int(values["received_rows"]),
+    )
 
 
 def network_metrics(run: Run) -> dict:
@@ -153,7 +189,9 @@ class EvaluationState:
 
     def __init__(self):
         self.collectors = {way: _Collector() for way in WAYS}
-        self.entered: dict[tuple, dict] = {}            # (way, ego, true object, time of entry) -> {"done": reached the confident belief}
+        self.entered: dict[
+            tuple, dict
+        ] = {}  # (way, ego, true object, time of entry) -> {"done": reached the confident belief}
         self.counts = dict(ticks=0, objects=0, no_ego_state=0)
         self.network = dict(cbr=np.zeros(0), pdr=np.zeros(0), age=np.zeros(0), received_rows=0)
         self.seconds = 0.0
@@ -168,46 +206,81 @@ class EvaluationState:
         network = network_summary(self.network)
         rows = []
         for way in WAYS:
-            rows.append(dict(run_id=run_id, way=way, name=WAY_NAMES[way], hold=model.hold, ticks=self.counts["ticks"], objects=self.counts["objects"],
-                             no_ego_state=self.counts["no_ego_state"], seconds=round(self.seconds, 1), **network, **self.collectors[way].row()))
+            rows.append(
+                dict(
+                    run_id=run_id,
+                    way=way,
+                    name=WAY_NAMES[way],
+                    hold=model.hold,
+                    ticks=self.counts["ticks"],
+                    objects=self.counts["objects"],
+                    no_ego_state=self.counts["no_ego_state"],
+                    seconds=round(self.seconds, 1),
+                    **network,
+                    **self.collectors[way].row(),
+                )
+            )
         return pd.DataFrame(rows)
 
     def reliability_diagram(self, run_id: str, model: "EvaluationModel") -> pd.DataFrame:
-        """The reliability diagram of each way: one row per way and interval of the belief (count, mean belief, share really there,
-        mean plausibility), the data of figure F5."""
+        """The reliability diagram of each way: one row per way and interval of the belief (count, mean belief, share
+        really there, mean plausibility), the data of figure F5.
+        """
         rows = []
         for way in WAYS:
             c = self.collectors[way]
             for b in range(c.calibration.intervals):
                 n = int(c.calibration.count[b])
-                rows.append(dict(run_id=run_id, way=way, hold=model.hold, bin=b, low=b / c.calibration.intervals, high=(b + 1) / c.calibration.intervals, count=n,
-                                 belief_mean=round(float(c.calibration.confidence[b] / n), 5) if n else None,
-                                 share_there=round(float(c.calibration.hits[b] / n), 5) if n else None,
-                                 plausibility_mean=round(float(c.plausibility_sum[b] / n), 5) if n else None))
+                rows.append(
+                    dict(
+                        run_id=run_id,
+                        way=way,
+                        hold=model.hold,
+                        bin=b,
+                        low=b / c.calibration.intervals,
+                        high=(b + 1) / c.calibration.intervals,
+                        count=n,
+                        belief_mean=round(float(c.calibration.confidence[b] / n), 5) if n else None,
+                        share_there=round(float(c.calibration.hits[b] / n), 5) if n else None,
+                        plausibility_mean=round(float(c.plausibility_sum[b] / n), 5) if n else None,
+                    )
+                )
         return pd.DataFrame(rows)
 
 
 def _distance_confidence(cov: np.ndarray, epsilon: float) -> np.ndarray:
-    """B2: the probability that the true place is within epsilon of the fused place, from the largest position variance."""
+    """B2: the probability that the true place is within epsilon of the
+    fused place, from the largest position variance.
+    """
     pos = cov[:, :2, :2]
     largest = np.linalg.eigvalsh(pos)[:, -1]
     with np.errstate(divide="ignore"):
-        return -np.expm1(-epsilon**2 / (2.0 * largest))
+        return -np.expm1(-(epsilon**2) / (2.0 * largest))
 
 
-def evaluate_run(run: Run, model: EvaluationModel | None = None, egos=None, t_start: float | None = None) -> pd.DataFrame:
-    """One row per way with the metrics of the plan, for one run. ``egos``: the receivers to evaluate (default: all); ``t_start``: count from this time on."""
+def evaluate_run(
+    run: Run, model: EvaluationModel | None = None, egos=None, t_start: float | None = None
+) -> pd.DataFrame:
+    """One row per way with the metrics of the plan, for one run. ``egos``: the receivers to evaluate (default: all);
+    ``t_start``: count from this time on.
+    """
     model = model or EvaluationModel()
     state = evaluate_into(run, model, EvaluationState(), egos=egos, t_start=t_start)
     return state.rows(run.info.get("run_id", ""), model)
 
 
-def evaluate_into(run: Run, model: EvaluationModel, state: EvaluationState, egos=None, t_start: float | None = None) -> EvaluationState:
+def evaluate_into(
+    run: Run, model: EvaluationModel, state: EvaluationState, egos=None, t_start: float | None = None
+) -> EvaluationState:
     """Runs the pipeline for the given receivers of a run and adds what it measures to the state. Returns the state."""
     base = model.trust.for_run(run)
     trust = {"B0": replace(base, law="full_trust"), "B1": replace(base, law="cutoff"), "B3": base, "B4": base}
-    combination = {"B0": replace(model.combination, cpm_rule="conjunctive"), "B1": replace(model.combination, cpm_rule="conjunctive"),
-                   "B3": model.combination, "B4": replace(model.combination, cpm_rule="conjunctive")}
+    combination = {
+        "B0": replace(model.combination, cpm_rule="conjunctive"),
+        "B1": replace(model.combination, cpm_rule="conjunctive"),
+        "B3": model.combination,
+        "B4": replace(model.combination, cpm_rule="conjunctive"),
+    }
     collectors, entered, counts = state.collectors, state.entered, state.counts
     last_seen = run.truth.groupby("obj_id")["t"].max()
     egos = list(run.egos) if egos is None else [str(e) for e in egos]
@@ -215,9 +288,9 @@ def evaluate_into(run: Run, model: EvaluationModel, state: EvaluationState, egos
     start = time.perf_counter()
     for ego in egos:
         previous_in_range: set = set()
-        pending: dict[str, float] = {}                 # true object -> time of entry, until it is confident or leaves the range
+        pending: dict[str, float] = {}  # true object -> time of entry, until it is confident or leaves the range
         first = replay_from
-        if replay_from is not None:                    # a receiver that appears after t_start is replayed from its first true step
+        if replay_from is not None:  # a receiver that appears after t_start is replayed from its first true step
             mine = run.truth.loc[(run.truth["obj_id"] == ego).to_numpy(dtype=bool), "t"]
             if len(mine):
                 first = max(replay_from, float(mine.min()))
@@ -228,7 +301,9 @@ def evaluate_into(run: Run, model: EvaluationModel, state: EvaluationState, egos
                 if tick.ego_state is not None:
                     tx, ty = tick.truth["x"].to_numpy(dtype=float), tick.truth["y"].to_numpy(dtype=float)
                     inside = np.hypot(tx - tick.ego_state["x"], ty - tick.ego_state["y"]) <= model.radius
-                    previous_in_range = {name for name, ok in zip(tick.truth["obj_id"].to_numpy(dtype=object), inside) if ok}
+                    previous_in_range = {
+                        name for name, ok in zip(tick.truth["obj_id"].to_numpy(dtype=object), inside) if ok
+                    }
                 continue
             counts["ticks"] += 1
             if tick.ego_state is None:
@@ -259,21 +334,32 @@ def evaluate_into(run: Run, model: EvaluationModel, state: EvaluationState, egos
             states_ci = fuse_states(aligned, groups, model.kinematics)
             states_kalman = fuse_states(aligned, groups, KinematicsModel("independent"))
             place = dict(zip(names_true, zip(tx, ty)))
-            # the true object of each group and the distance to it depend on the members and the states only, not on the way
+            # the true object of each group and the distance to it depend on the members and the states only, not on the
+            # way
             chosen, agree = group_truth(states_ci, aligned.objects)
-            true_xy = np.array([place.get(name, (np.nan, np.nan)) if name is not None else (np.nan, np.nan) for name in chosen], dtype=float)
+            true_xy = np.array(
+                [place.get(name, (np.nan, np.nan)) if name is not None else (np.nan, np.nan) for name in chosen],
+                dtype=float,
+            )
             true_xy = true_xy.reshape(len(chosen), 2)
             distance_of = {}
             with np.errstate(invalid="ignore"):
                 for label, states in (("ci", states_ci), ("kalman", states_kalman)):
-                    distance_of[label] = np.hypot(states.state[:, 0] - true_xy[:, 0], states.state[:, 1] - true_xy[:, 1])
+                    distance_of[label] = np.hypot(
+                        states.state[:, 0] - true_xy[:, 0], states.state[:, 1] - true_xy[:, 1]
+                    )
             for way in WAYS:
                 if way == "B2":
                     bel = _distance_confidence(states_kalman.cov, model.epsilon)
                     pl = np.ones(len(bel))
                     distance = distance_of["kalman"]
                 else:
-                    fused = fuse(aligned.objects, groups, discount_evidence(evidence, aligned.objects, trust[way]), combination[way])
+                    fused = fuse(
+                        aligned.objects,
+                        groups,
+                        discount_evidence(evidence, aligned.objects, trust[way]),
+                        combination[way],
+                    )
                     bel = fused.objects["bel_exists"].to_numpy(dtype=float)
                     pl = fused.objects["pl_exists"].to_numpy(dtype=float)
                     distance = distance_of["ci"]
@@ -308,7 +394,7 @@ def evaluate_into(run: Run, model: EvaluationModel, state: EvaluationState, egos
                         if key in entered and not entered[key]["done"]:
                             entered[key]["done"] = True
                             c.confident_times.append(tick.t - pending[name])
-            for name in list(pending):                 # an entry is closed for every way once all five reached it, or when it leaves
+            for name in list(pending):  # an entry is closed for every way once all five reached it, or when it leaves
                 if all(entered.get((way, ego, name, pending[name]), {"done": True})["done"] for way in WAYS):
                     pending.pop(name)
     state.seconds += time.perf_counter() - start
@@ -317,19 +403,49 @@ def evaluate_into(run: Run, model: EvaluationModel, state: EvaluationState, egos
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Evaluate an exported run: the metrics of the plan for the five ways to handle trust (B0 to B4).")
+    ap = argparse.ArgumentParser(
+        description="Evaluate an exported run: the metrics of the plan for the five ways to handle trust (B0 to B4)."
+    )
     ap.add_argument("run_dir", help="folder with observations.parquet and truth.parquet (written by aoc-export)")
-    ap.add_argument("--hold", type=float, default=5.0, help="forget a received object older than this value in s (default 5; 0 keeps everything)")
-    ap.add_argument("--q", action="append", default=[], metavar="CLASS=VALUE", help="motion value of the reliability curve for one class")
+    ap.add_argument(
+        "--hold",
+        type=float,
+        default=5.0,
+        help="forget a received object older than this value in s (default 5; 0 keeps everything)",
+    )
+    ap.add_argument(
+        "--q",
+        action="append",
+        default=[],
+        metavar="CLASS=VALUE",
+        help="motion value of the reliability curve for one class",
+    )
     ap.add_argument("--out", default=None, help="write the rows to this file (.parquet, .csv or .json)")
-    ap.add_argument("--drop-unmatched", action="store_true", help="leave out the rows without a true object or without a time")
-    ap.add_argument("--weather", default=None, help="weather of the replay and of the sensor tables: clear or rain (default: the one of the run, else clear)")
-    ap.add_argument("--no-sensor-tables", action="store_true", help="no sensor tables: every logged sensor row is kept and every sensor is fully reliable")
+    ap.add_argument(
+        "--drop-unmatched", action="store_true", help="leave out the rows without a true object or without a time"
+    )
+    ap.add_argument(
+        "--weather",
+        default=None,
+        help="weather of the replay and of the sensor tables: clear or rain (default: the one of the run, else clear)",
+    )
+    ap.add_argument(
+        "--no-sensor-tables",
+        action="store_true",
+        help="no sensor tables: every logged sensor row is kept and every sensor is fully reliable",
+    )
     args = ap.parse_args(argv)
     try:
-        model = EvaluationModel(hold=None if args.hold == 0 else args.hold, trust=TrustModel(q_by_class=_q_options(args.q)))
-        run = load_run(args.run_dir, noise=NoiseModel(), missing="drop" if args.drop_unmatched else "raise", weather=args.weather,
-                       sensors=not args.no_sensor_tables)
+        model = EvaluationModel(
+            hold=None if args.hold == 0 else args.hold, trust=TrustModel(q_by_class=_q_options(args.q))
+        )
+        run = load_run(
+            args.run_dir,
+            noise=NoiseModel(),
+            missing="drop" if args.drop_unmatched else "raise",
+            weather=args.weather,
+            sensors=not args.no_sensor_tables,
+        )
         table = evaluate_run(run, model)
         if args.out:
             if args.out.endswith(".parquet"):
@@ -345,28 +461,75 @@ def main(argv=None) -> int:
         return 2
 
     first = table.iloc[0]
-    number = lambda value, digits=3: "none" if value is None or (isinstance(value, float) and np.isnan(value)) else ("%%.%df" % digits) % value
-    percent = lambda value: "none" if value is None or (isinstance(value, float) and np.isnan(value)) else "%.1f%%" % (100.0 * value)
+    number = lambda value, digits=3: (
+        "none" if value is None or (isinstance(value, float) and np.isnan(value)) else ("%%.%df" % digits) % value
+    )
+    percent = lambda value: (
+        "none" if value is None or (isinstance(value, float) and np.isnan(value)) else "%.1f%%" % (100.0 * value)
+    )
     print("B8 EVALUATION")
     print("  run:                 %s" % (first["run_id"] or os.path.abspath(args.run_dir)))
-    print("  memory:              a received object is %s" % ("kept until the end of the run" if model.hold is None else "forgotten after %g s" % model.hold))
+    print(
+        "  memory:              a received object is %s"
+        % ("kept until the end of the run" if model.hold is None else "forgotten after %g s" % model.hold)
+    )
     d = run.detection
-    print("  weather:             %s%s" % (run.weather, "" if not d else ", sensor tables: %d of %d sensor rows missed, %d of %d CPM rows not sent"
-                                            % (d["sensor_rows_dropped"], d["sensor_rows"], d["cpm_rows_dropped"], d["cpm_rows"])))
-    print("  objects:             %d in %d ticks of %d vehicles, in %.1f s" % (first["objects"], first["ticks"], len(run.egos), first["seconds"]))
-    print("  network:             channel busy ratio %s, delivery ratio %s, age at reception median %s s and 95th percentile %s s"
-          % (number(first["cbr_mean"]), number(first["pdr_mean"]), number(first["age_median"]), number(first["age_p95"])))
-    print("  true objects in range of a vehicle, summed over the ticks: %d; wrong groups: %d" % (first["objects_in_range"], first["wrong_groups"]))
-    print("  %-4s %-36s %9s %7s %8s %9s %9s %8s %9s %9s %9s" % ("way", "", "ECE", "Brier", "coverage", "sharpness", "awareness", "RMSE", "ghost", "stale", "t_conf"))
+    print(
+        "  weather:             %s%s"
+        % (
+            run.weather,
+            ""
+            if not d
+            else ", sensor tables: %d of %d sensor rows missed, %d of %d CPM rows not sent"
+            % (d["sensor_rows_dropped"], d["sensor_rows"], d["cpm_rows_dropped"], d["cpm_rows"]),
+        )
+    )
+    print(
+        "  objects:             %d in %d ticks of %d vehicles, in %.1f s"
+        % (first["objects"], first["ticks"], len(run.egos), first["seconds"])
+    )
+    print(
+        "  network:             channel busy ratio %s, delivery ratio %s, age at reception median %s s and 95th "
+        "percentile %s s"
+        % (number(first["cbr_mean"]), number(first["pdr_mean"]), number(first["age_median"]), number(first["age_p95"]))
+    )
+    print(
+        "  true objects in range of a vehicle, summed over the ticks: %d; wrong groups: %d"
+        % (first["objects_in_range"], first["wrong_groups"])
+    )
+    print(
+        "  %-4s %-36s %9s %7s %8s %9s %9s %8s %9s %9s %9s"
+        % ("way", "", "ECE", "Brier", "coverage", "sharpness", "awareness", "RMSE", "ghost", "stale", "t_conf")
+    )
     for _, row in table.iterrows():
-        print("  %-4s %-36s %9s %7s %8s %9s %9s %8s %9s %9s %9s"
-              % (row["way"], row["name"], number(row["calibration_error"]), number(row["brier"]), percent(row["coverage"]), number(row["sharpness"]),
-                 percent(row["awareness_ratio"]), number(row["rmse"]), number(row["ghost_rate"]), number(row["stale_rate"]), number(row["time_to_confident"], 1)))
-    print("  ECE and Brier: 0 is perfect. coverage: share of objects whose interval has belief <= share really there <= plausibility.")
-    print("  ghost: mean belief of the fused objects that are not really there. stale: the same for objects that left more than 1 s ago (%d objects)."
-          % first["stale_objects"])
-    print("  t_conf: median time in s from the entry of a true object in the 200 m range to a belief above 0.9 (%s of the entries reach it for B3)."
-          % percent(table.set_index("way").loc["B3", "confident_share"]))
+        print(
+            "  %-4s %-36s %9s %7s %8s %9s %9s %8s %9s %9s %9s"
+            % (
+                row["way"],
+                row["name"],
+                number(row["calibration_error"]),
+                number(row["brier"]),
+                percent(row["coverage"]),
+                number(row["sharpness"]),
+                percent(row["awareness_ratio"]),
+                number(row["rmse"]),
+                number(row["ghost_rate"]),
+                number(row["stale_rate"]),
+                number(row["time_to_confident"], 1),
+            )
+        )
+    print(
+        "  ECE and Brier: 0 is perfect. coverage: share of objects whose interval has belief <= share really there <= "
+        "plausibility."
+    )
+    print(
+        "  ghost: mean belief of the fused objects that are not really there. stale: the same for objects that left "
+        "more than 1 s ago (%d objects)." % first["stale_objects"]
+    )
+    print(
+        "  t_conf: median time in s from the entry of a true object in the 200 m range to a belief above 0.9 (%s of "
+        "the entries reach it for B3)." % percent(table.set_index("way").loc["B3", "confident_share"])
+    )
     if args.out:
         print("  rows written to %s" % args.out)
     return 0

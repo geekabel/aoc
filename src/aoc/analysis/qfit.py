@@ -1,4 +1,5 @@
 """Calibration of the motion intensity q per class: the reports moved forward by their age, against the ground truth."""
+
 from __future__ import annotations
 
 import argparse
@@ -21,10 +22,10 @@ from aoc.fusion.replay import load_run
 from aoc.theory import reliability as theory
 
 WARM_UP = 60.0
-AGES = np.round(np.arange(0.1, 5.0 + 1e-9, 0.1), 1)           # s: the ages at which a report is used, up to the hold
+AGES = np.round(np.arange(0.1, 5.0 + 1e-9, 0.1), 1)  # s: the ages at which a report is used, up to the hold
 EPSILON = theory.EPS
-MIN_POINTS = 2000                                               # a class with fewer (row, age) points is not fitted
-Q_GRID = np.logspace(-4, 3, 281)                                # m^2/s^3
+MIN_POINTS = 2000  # a class with fewer (row, age) points is not fitted
+Q_GRID = np.logspace(-4, 3, 281)  # m^2/s^3
 
 
 def receivers_of(folder: str, info: dict, count: int) -> list[str]:
@@ -40,13 +41,19 @@ def truth_arrays(truth: pd.DataFrame) -> dict:
     out = {}
     for name, rows in truth.groupby("obj_id", sort=False):
         rows = rows.sort_values("t")
-        out[str(name)] = (rows["t"].to_numpy(dtype=float), rows["x"].to_numpy(dtype=float), rows["y"].to_numpy(dtype=float))
+        out[str(name)] = (
+            rows["t"].to_numpy(dtype=float),
+            rows["x"].to_numpy(dtype=float),
+            rows["y"].to_numpy(dtype=float),
+        )
     return out
 
 
-def hits_of(rows: pd.DataFrame, arrays: dict, ages: np.ndarray = AGES, epsilon: float = EPSILON) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """For each received row and each age: the hit (predicted position within eps of the truth), the spread without q, and whether the true object is there. Each
-    of shape (rows, ages).
+def hits_of(
+    rows: pd.DataFrame, arrays: dict, ages: np.ndarray = AGES, epsilon: float = EPSILON
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """For each received row and each age: the hit (predicted position within eps of the truth), the spread without q,
+    and whether the true object is there. Each of shape (rows, ages).
     """
     n, m = len(rows), len(ages)
     x, y, vx, vy = (rows[c].to_numpy(dtype=float) for c in ("x", "y", "vx", "vy"))
@@ -71,25 +78,40 @@ def hits_of(rows: pd.DataFrame, arrays: dict, ages: np.ndarray = AGES, epsilon: 
     return hit, spread, valid
 
 
-def log_likelihood(q: float, hit: np.ndarray, spread: np.ndarray, age: np.ndarray, epsilon: float = EPSILON, n: np.ndarray | None = None) -> float:
-    """The Bernoulli log-likelihood of the hits under alpha(age; q). With ``n``, ``hit`` holds the hits out of ``n`` draws per
-    row (the summed form); without it, one draw per row (``hit`` True or False)."""
+def log_likelihood(
+    q: float,
+    hit: np.ndarray,
+    spread: np.ndarray,
+    age: np.ndarray,
+    epsilon: float = EPSILON,
+    n: np.ndarray | None = None,
+) -> float:
+    """The Bernoulli log-likelihood of the hits under alpha(age; q). With ``n``, ``hit`` holds the hits out of ``n``
+    draws per row (the summed form); without it, one draw per row (``hit`` True or False).
+    """
     a = np.clip(alpha_of_age(spread, age, np.full(spread.shape, float(q)), epsilon), 1e-9, 1.0 - 1e-9)
     if n is None:
         return float(np.sum(np.where(hit, np.log(a), np.log1p(-a))))
     return float(np.sum(hit * np.log(a) + (n - hit) * np.log1p(-a)))
 
 
-def fit_q(hit: np.ndarray, spread: np.ndarray, age: np.ndarray, epsilon: float = EPSILON, n: np.ndarray | None = None) -> tuple[float, float, bool]:
+def fit_q(
+    hit: np.ndarray, spread: np.ndarray, age: np.ndarray, epsilon: float = EPSILON, n: np.ndarray | None = None
+) -> tuple[float, float, bool]:
     """The q that maximises the likelihood: the best point of the logarithmic grid, refined by a golden-section search
-    on log q between its neighbours. Returns (q, log-likelihood, at_edge: the best grid point was the first or the last)."""
+    on log q between its neighbours. Returns (q, log-likelihood, at_edge: the best grid point was the first or the
+    last).
+    """
     values = np.array([log_likelihood(q, hit, spread, age, epsilon, n) for q in Q_GRID])
     k = int(np.argmax(values))
     at_edge = k in (0, len(Q_GRID) - 1)
     lo, hi = np.log(Q_GRID[max(k - 1, 0)]), np.log(Q_GRID[min(k + 1, len(Q_GRID) - 1)])
     golden = (np.sqrt(5.0) - 1.0) / 2.0
     c, d = hi - golden * (hi - lo), lo + golden * (hi - lo)
-    fc, fd = log_likelihood(np.exp(c), hit, spread, age, epsilon, n), log_likelihood(np.exp(d), hit, spread, age, epsilon, n)
+    fc, fd = (
+        log_likelihood(np.exp(c), hit, spread, age, epsilon, n),
+        log_likelihood(np.exp(d), hit, spread, age, epsilon, n),
+    )
     for _ in range(40):
         if fc > fd:
             hi, d, fd = d, c, fc
@@ -104,8 +126,9 @@ def fit_q(hit: np.ndarray, spread: np.ndarray, age: np.ndarray, epsilon: float =
 
 
 def calibration_error(alpha: np.ndarray, hit: np.ndarray, intervals: int = 10, n: np.ndarray | None = None) -> float:
-    """The calibration error of a reliability curve against the hits: the sum over 10 intervals of |mean alpha - hit rate| weighted
-    by the share of points in the interval. ``hit`` and ``n`` as in ``log_likelihood``."""
+    """The calibration error of a reliability curve against the hits: the sum over 10 intervals of |mean alpha - hit
+    rate| weighted by the share of points in the interval. ``hit`` and ``n`` as in ``log_likelihood``.
+    """
     n = np.ones(alpha.shape) if n is None else np.asarray(n, dtype=float)
     hits = np.asarray(hit, dtype=float)
     index = np.clip((np.clip(alpha, 0.0, 1.0) * intervals).astype(int), 0, intervals - 1)
@@ -118,38 +141,56 @@ def calibration_error(alpha: np.ndarray, hit: np.ndarray, intervals: int = 10, n
 
 
 def summarise(hit: np.ndarray, spread: np.ndarray, age: np.ndarray) -> pd.DataFrame:
-    """The points summed per (age, spread): hits and counts. The spread of a fresh report is the same for every report of
-    a noise model, so the table is small and the likelihood is a sum of binomial terms."""
+    """The points summed per (age, spread): hits and counts. The spread of a fresh report is the same for every report
+    of a noise model, so the table is small and the likelihood is a sum of binomial terms.
+    """
     frame = pd.DataFrame({"age": np.round(age, 1), "spread": np.round(spread, 6), "hit": hit.astype(int)})
     g = frame.groupby(["age", "spread"], sort=True).agg(hits=("hit", "sum"), n=("hit", "size")).reset_index()
     return g
 
 
-def read_run(folder: str, receivers: int = 5, rows_per_class: int = 20000, seed: int = 0, ages: np.ndarray = AGES, warm_up: float = WARM_UP,
-             min_speed: float = 0.0) -> dict:
+def read_run(
+    folder: str,
+    receivers: int = 5,
+    rows_per_class: int = 20000,
+    seed: int = 0,
+    ages: np.ndarray = AGES,
+    warm_up: float = WARM_UP,
+    min_speed: float = 0.0,
+) -> dict:
     """The points of one run: per class, the hits and counts per age and spread of the sampled received rows (after the
     warm-up, one row per measurement)."""
     folder = os.fspath(folder)
-    if not os.path.isfile(os.path.join(folder, "export_summary.json")) and os.path.isfile(os.path.join(folder, "parquet", "export_summary.json")):
+    if not os.path.isfile(os.path.join(folder, "export_summary.json")) and os.path.isfile(
+        os.path.join(folder, "parquet", "export_summary.json")
+    ):
         folder = os.path.join(folder, "parquet")
     with open(os.path.join(folder, "export_summary.json"), encoding="utf-8") as fh:
         info = json.load(fh)
     chosen = receivers_of(folder, info, receivers)
-    if not chosen:                                     # a run exported with every receiver: the first vehicles of its table
+    if not chosen:  # a run exported with every receiver: the first vehicles of its table
         column = pq.read_table(os.path.join(folder, "observations.parquet"), columns=["rx_station"]).column(0)
         listed = sorted(str(v) for v in column.unique().to_pylist() if v is not None)
         chosen = receivers_of(folder, dict(receivers=listed), receivers)
     run = load_run(folder, noise=NoiseModel(), missing="drop", receivers=chosen)
     obs = run.obs
-    v2x = obs[(obs["src"] == "v2x").to_numpy(dtype=bool, na_value=False) & (obs["t_rx"].to_numpy(dtype=float) >= warm_up)]
+    v2x = obs[
+        (obs["src"] == "v2x").to_numpy(dtype=bool, na_value=False) & (obs["t_rx"].to_numpy(dtype=float) >= warm_up)
+    ]
     v2x = v2x[v2x["rx_station"].isin(chosen)]
     v2x = v2x[v2x["gt_match_id"].notna() & v2x["class"].notna()]
-    v2x = v2x.drop_duplicates(subset=["tx_station", "obj_id", "t_meas"])          # one row per measurement, whoever received it
+    v2x = v2x.drop_duplicates(subset=["tx_station", "obj_id", "t_meas"])  # one row per measurement, whoever received it
     if min_speed > 0.0:
         v2x = v2x[np.hypot(v2x["vx"].to_numpy(dtype=float), v2x["vy"].to_numpy(dtype=float)) >= min_speed]
     arrays = truth_arrays(run.truth)
-    out = dict(run=grid._number_of_folder(os.path.basename(os.path.dirname(folder) if os.path.basename(folder) == "parquet" else folder)),
-               folder=folder, receivers=chosen, classes={})
+    out = dict(
+        run=grid._number_of_folder(
+            os.path.basename(os.path.dirname(folder) if os.path.basename(folder) == "parquet" else folder)
+        ),
+        folder=folder,
+        receivers=chosen,
+        classes={},
+    )
     rng = np.random.default_rng(seed)
     for cls, rows in v2x.groupby("class", sort=False):
         cls = str(cls)
@@ -163,12 +204,18 @@ def read_run(folder: str, receivers: int = 5, rows_per_class: int = 20000, seed:
 
 def expand(table: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """The summed table as arrays for the likelihood: hits, counts, spread, age (one row per age and spread)."""
-    return (table["hits"].to_numpy(dtype=float), table["n"].to_numpy(dtype=float), table["spread"].to_numpy(dtype=float),
-            table["age"].to_numpy(dtype=float))
+    return (
+        table["hits"].to_numpy(dtype=float),
+        table["n"].to_numpy(dtype=float),
+        table["spread"].to_numpy(dtype=float),
+        table["age"].to_numpy(dtype=float),
+    )
 
 
 def fit_classes(parts: list[dict], epsilon: float = EPSILON) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Pools the summed points of the runs per class, fits q, and gives the table per class and the curves per class and age."""
+    """Pools the summed points of the runs per class, fits q, and gives the table per class and the curves per class and
+    age.
+    """
     pooled: dict[str, dict] = {}
     for part in parts:
         for cls, data in part["classes"].items():
@@ -179,34 +226,71 @@ def fit_classes(parts: list[dict], epsilon: float = EPSILON) -> tuple[pd.DataFra
     table, curves = [], []
     for cls in sorted(pooled):
         p = pooled[cls]
-        summed = pd.concat(p["tables"], ignore_index=True).groupby(["age", "spread"], sort=True).agg(hits=("hits", "sum"), n=("n", "sum")).reset_index()
+        summed = (
+            pd.concat(p["tables"], ignore_index=True)
+            .groupby(["age", "spread"], sort=True)
+            .agg(hits=("hits", "sum"), n=("n", "sum"))
+            .reset_index()
+        )
         hits, n, spread, age = expand(summed)
         points = int(n.sum())
         q_assumed = Q_BY_CLASS.get(cls)
-        row = dict(cls=cls, runs=p["runs"], rows=p["rows"], points=points, q_assumed=q_assumed, q_fitted=None, ll_assumed=None,
-                   ll_fitted=None, ce_assumed=None, ce_fitted=None, half_life_assumed=None, half_life_fitted=None, fitted=False, at_edge=False)
+        row = dict(
+            cls=cls,
+            runs=p["runs"],
+            rows=p["rows"],
+            points=points,
+            q_assumed=q_assumed,
+            q_fitted=None,
+            ll_assumed=None,
+            ll_fitted=None,
+            ce_assumed=None,
+            ce_fitted=None,
+            half_life_assumed=None,
+            half_life_fitted=None,
+            fitted=False,
+            at_edge=False,
+        )
         if points >= MIN_POINTS and q_assumed is not None:
             q_fit, ll_fit, at_edge = fit_q(hits, spread, age, epsilon, n)
             ll_as = log_likelihood(q_assumed, hits, spread, age, epsilon, n)
             a_as = alpha_of_age(spread, age, np.full(spread.shape, q_assumed), epsilon)
             a_fit = alpha_of_age(spread, age, np.full(spread.shape, q_fit), epsilon)
             fresh = summed[np.isclose(summed["age"], age.min())]
-            # the median covariance of a fresh report: P11 of the place, Pv11 of the speed, read back from the spread at two ages
+            # the median covariance of a fresh report: P11 of the place, Pv11 of the speed, read back from the spread at
+            # two ages
             s1 = float(np.average(fresh["spread"], weights=fresh["n"])) if len(fresh) else float(np.median(spread))
             a1 = float(age.min())
             later = summed[np.isclose(summed["age"], a1 * 2)]
             s2 = float(np.average(later["spread"], weights=later["n"])) if len(later) else s1
-            pv = max((s2 - s1) / (3.0 * a1 * a1), 0.0)            # spread = P + age^2 Pv: the difference between the ages a1 and 2 a1
+            pv = max(
+                (s2 - s1) / (3.0 * a1 * a1), 0.0
+            )  # spread = P + age^2 Pv: the difference between the ages a1 and 2 a1
             sx, sv = np.sqrt(max(s1 - a1 * a1 * pv, 1e-12)), np.sqrt(pv)
-            row.update(q_fitted=round(q_fit, 6), ll_assumed=round(ll_as, 1), ll_fitted=round(ll_fit, 1),
-                       ce_assumed=round(calibration_error(a_as, hits, n=n), 4), ce_fitted=round(calibration_error(a_fit, hits, n=n), 4),
-                       half_life_assumed=round(float(theory.half_life(sx, sv, 0.0, q_assumed, epsilon)), 3),
-                       half_life_fitted=round(float(theory.half_life(sx, sv, 0.0, q_fit, epsilon)), 3), fitted=True, at_edge=bool(at_edge))
+            row.update(
+                q_fitted=round(q_fit, 6),
+                ll_assumed=round(ll_as, 1),
+                ll_fitted=round(ll_fit, 1),
+                ce_assumed=round(calibration_error(a_as, hits, n=n), 4),
+                ce_fitted=round(calibration_error(a_fit, hits, n=n), 4),
+                half_life_assumed=round(float(theory.half_life(sx, sv, 0.0, q_assumed, epsilon)), 3),
+                half_life_fitted=round(float(theory.half_life(sx, sv, 0.0, q_fit, epsilon)), 3),
+                fitted=True,
+                at_edge=bool(at_edge),
+            )
             for a in np.unique(age):
                 sel = np.isclose(age, a)
                 w = n[sel]
-                curves.append(dict(cls=cls, age=float(a), n=int(w.sum()), hit_rate=round(float(hits[sel].sum() / w.sum()), 4),
-                                   alpha_assumed=round(float(np.average(a_as[sel], weights=w)), 4), alpha_fitted=round(float(np.average(a_fit[sel], weights=w)), 4)))
+                curves.append(
+                    dict(
+                        cls=cls,
+                        age=float(a),
+                        n=int(w.sum()),
+                        hit_rate=round(float(hits[sel].sum() / w.sum()), 4),
+                        alpha_assumed=round(float(np.average(a_as[sel], weights=w)), 4),
+                        alpha_fitted=round(float(np.average(a_fit[sel], weights=w)), 4),
+                    )
+                )
         table.append(row)
     return pd.DataFrame(table), pd.DataFrame(curves)
 
@@ -216,17 +300,38 @@ def q_options(table: pd.DataFrame) -> str:
 
 
 def format_table(table: pd.DataFrame) -> str:
-    lines = ["%-16s %5s %8s %9s %10s %10s %7s %7s %8s %8s" % ("class", "runs", "rows", "points", "q_assumed", "q_fitted", "ce_as", "ce_fit", "hl_as", "hl_fit")]
+    lines = [
+        "%-16s %5s %8s %9s %10s %10s %7s %7s %8s %8s"
+        % ("class", "runs", "rows", "points", "q_assumed", "q_fitted", "ce_as", "ce_fit", "hl_as", "hl_fit")
+    ]
     for r in table.itertuples():
         f = lambda v, fmt: "-" if v is None or (isinstance(v, float) and np.isnan(v)) else fmt % v
-        lines.append("%-16s %5d %8d %9d %10s %10s %7s %7s %8s %8s" % (r.cls, r.runs, r.rows, r.points, f(r.q_assumed, "%.4g"), f(r.q_fitted, "%.4g"),
-                                                                     f(r.ce_assumed, "%.4f"), f(r.ce_fitted, "%.4f"), f(r.half_life_assumed, "%.2f"),
-                                                                     f(r.half_life_fitted, "%.2f")))
-    lines.append("q in m^2/s^3; ce = calibration error of the curve against the hits (10 intervals); hl = half-life in s with the covariance of a fresh report;")
+        lines.append(
+            "%-16s %5d %8d %9d %10s %10s %7s %7s %8s %8s"
+            % (
+                r.cls,
+                r.runs,
+                r.rows,
+                r.points,
+                f(r.q_assumed, "%.4g"),
+                f(r.q_fitted, "%.4g"),
+                f(r.ce_assumed, "%.4f"),
+                f(r.ce_fitted, "%.4f"),
+                f(r.half_life_assumed, "%.2f"),
+                f(r.half_life_fitted, "%.2f"),
+            )
+        )
+    lines.append(
+        "q in m^2/s^3; ce = calibration error of the curve against the hits (10 intervals); hl = half-life in s with "
+        "the covariance of a fresh report;"
+    )
     lines.append("the points are the (report, age) pairs, 50 per report, not independent")
     for r in table.itertuples():
         if getattr(r, "at_edge", False):
-            lines.append("WARNING: the fit of %s sits at the edge of the grid (%g to %g): look at its curve" % (r.cls, Q_GRID[0], Q_GRID[-1]))
+            lines.append(
+                "WARNING: the fit of %s sits at the edge of the grid (%g to %g): look at its curve"
+                % (r.cls, Q_GRID[0], Q_GRID[-1])
+            )
     return "\n".join(lines)
 
 
@@ -261,18 +366,39 @@ def _read_one(args) -> dict:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Fit the motion value q of the reliability curve per class on the calibration runs of the grid (task D3).")
+    ap = argparse.ArgumentParser(
+        description="Fit the motion value q of the reliability curve per class on the calibration runs of the grid "
+        "(task D3)."
+    )
     ap.add_argument("root", help="the results folder of the grid (holds the run folders aoc-grid-<n>)")
     ap.add_argument("--seeds", default="10,11", help="the seeds of the calibration runs (default 10,11)")
     ap.add_argument("--runs", default=None, help="only these run numbers (default: every run of the calibration seeds)")
-    ap.add_argument("--receivers", type=int, default=5, help="receivers read per run: the egos of the events first, then others (default 5)")
+    ap.add_argument(
+        "--receivers",
+        type=int,
+        default=5,
+        help="receivers read per run: the egos of the events first, then others (default 5)",
+    )
     ap.add_argument("--rows", type=int, default=20000, help="received rows sampled per class and run (default 20000)")
-    ap.add_argument("--warmup", type=float, default=WARM_UP, help="rows received before this time are left out (default 60 s)")
-    ap.add_argument("--min-speed", type=float, default=0.0, help="keep the reports of objects moving at least this fast, in m/s (default 0: every report)")
-    ap.add_argument("--any-seed", action="store_true", help="allow --runs to name evaluation runs (seeds 0 to 9); by default they are refused")
+    ap.add_argument(
+        "--warmup", type=float, default=WARM_UP, help="rows received before this time are left out (default 60 s)"
+    )
+    ap.add_argument(
+        "--min-speed",
+        type=float,
+        default=0.0,
+        help="keep the reports of objects moving at least this fast, in m/s (default 0: every report)",
+    )
+    ap.add_argument(
+        "--any-seed",
+        action="store_true",
+        help="allow --runs to name evaluation runs (seeds 0 to 9); by default they are refused",
+    )
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2), help="runs read in parallel")
     ap.add_argument("--out", default=None, help="write the table per class to this CSV file")
-    ap.add_argument("--curves", default=None, help="write the hit rate and the two curves per class and age to this CSV file")
+    ap.add_argument(
+        "--curves", default=None, help="write the hit rate and the two curves per class and age to this CSV file"
+    )
     ap.add_argument("--figure", default=None, help="draw the curves to this file (needs matplotlib)")
     args = ap.parse_args(argv)
     seeds = {int(s) for s in args.seeds.split(",") if s.strip()}
@@ -290,17 +416,28 @@ def main(argv=None) -> int:
             if numbers is None:
                 continue
             if not args.any_seed:
-                print("run %d has the seed %d, an evaluation run: the fit must use the calibration seeds (%s) only; --any-seed overrides"
-                      % (n, grid.cell_of_run(n)["seed"], args.seeds))
+                print(
+                    "run %d has the seed %d, an evaluation run: the fit must use the calibration seeds (%s) only; "
+                    "--any-seed overrides" % (n, grid.cell_of_run(n)["seed"], args.seeds)
+                )
                 return 2
         if os.path.isfile(os.path.join(args.root, name, "parquet", "export_summary.json")):
             folders.append(os.path.join(args.root, name, "parquet"))
     if not folders:
         print("no exported calibration run under %s" % args.root)
         return 1
-    print("reading %d run(s) with %d job(s): %d receivers and up to %d rows per class each, ages 0.1 to %.1f s%s" % (
-        len(folders), args.jobs, args.receivers, args.rows, AGES[-1], ", objects moving at least %g m/s" % args.min_speed if args.min_speed > 0 else ""),
-        flush=True)
+    print(
+        "reading %d run(s) with %d job(s): %d receivers and up to %d rows per class each, ages 0.1 to %.1f s%s"
+        % (
+            len(folders),
+            args.jobs,
+            args.receivers,
+            args.rows,
+            AGES[-1],
+            ", objects moving at least %g m/s" % args.min_speed if args.min_speed > 0 else "",
+        ),
+        flush=True,
+    )
     work = [(f, args.receivers, args.rows, k, args.warmup, args.min_speed) for k, f in enumerate(folders)]
     parts = None
     if args.jobs > 1:

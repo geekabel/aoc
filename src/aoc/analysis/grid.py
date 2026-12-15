@@ -1,4 +1,5 @@
 """The core grid and the control grid: their cells, the run numbers, and the index of the exported runs."""
+
 from __future__ import annotations
 
 import argparse
@@ -62,7 +63,9 @@ class Design:
         return type(self.factors[name][0])(value)
 
     def cell_from_variables(self, variables: dict) -> dict | None:
-        """The cell written by the exporter from the iteration variables of the run (None when one is missing or unknown)."""
+        """The cell written by the exporter from the iteration variables of the run (None when one is missing or
+        unknown).
+        """
         cell = {}
         for name in self.names:
             try:
@@ -87,18 +90,33 @@ class Design:
         return pd.DataFrame([dict(run=n, **self.cell_of_run(n)) for n in range(self.n_runs)])
 
     def describe(self) -> str:
-        return " x ".join("%s (%s)" % (name, ", ".join(str(v) for v in levels)) for name, levels in self.factors.items()) + \
-            " x %d seeds: %d runs" % (self.repetitions, self.n_runs)
+        return " x ".join(
+            "%s (%s)" % (name, ", ".join(str(v) for v in levels)) for name, levels in self.factors.items()
+        ) + " x %d seeds: %d runs" % (self.repetitions, self.n_runs)
 
 
 GRID = Design("grid", {"density": DENSITIES, "pen": PENETRATIONS, "msg": MESSAGES}, REPETITIONS, CAL_SEEDS)
-CONTROL = Design("control", {"density": ("low", "high"), "pen": (25, 100), "rule": ("etsi", "etsi_abs", "aoc", "aoc2", "aocdev"), "load": (0, 12, 36)}, 4)
-# the sender-side ablation of E4: the AoC rule with n = 2 once DCC holds the generation interval at 0.25 s or more, on the
+CONTROL = Design(
+    "control",
+    {
+        "density": ("low", "high"),
+        "pen": (25, 100),
+        "rule": ("etsi", "etsi_abs", "aoc", "aoc2", "aocdev"),
+        "load": (0, 12, 36),
+    },
+    4,
+)
+# the sender-side ablation of E4: the AoC rule with n = 2 once DCC holds the generation interval at 0.25 s or more, on
+# the
 # loaded conditions of the control grid (the same seeds give the same traffic, so its runs pair with the control runs)
-CONTROL_ABL = Design("control_abl", {"density": ("low", "high"), "pen": (25, 100), "rule": ("aocdcc",), "load": (12, 36)}, 4)
+CONTROL_ABL = Design(
+    "control_abl", {"density": ("low", "high"), "pen": (25, 100), "rule": ("aocdcc",), "load": (12, 36)}, 4
+)
 # the fixed-period baseline: the mechanics of the AoC rule with a period per state (1 s moving, 4.5 s stopped), on every
 # condition of the control grid, paired with its runs the same way
-CONTROL_FIXED = Design("control_fixed", {"density": ("low", "high"), "pen": (25, 100), "rule": ("fixed",), "load": (0, 12, 36)}, 4)
+CONTROL_FIXED = Design(
+    "control_fixed", {"density": ("low", "high"), "pen": (25, 100), "rule": ("fixed",), "load": (0, 12, 36)}, 4
+)
 DESIGNS = {"grid": GRID, "control": CONTROL, "control_abl": CONTROL_ABL, "control_fixed": CONTROL_FIXED}
 
 
@@ -118,7 +136,9 @@ def runs_table(design: Design = GRID) -> pd.DataFrame:
 
 
 def seed_runs(seeds, design: Design = GRID) -> list[int]:
-    """The run numbers of the given seeds in every cell (for example the seeds 0 and 1 of every cell of the core grid: 72 runs)."""
+    """The run numbers of the given seeds in every cell (for example the seeds 0 and 1 of every cell of the core grid:
+    72 runs).
+    """
     return design.seed_runs(seeds)
 
 
@@ -144,7 +164,9 @@ def index_runs(root: str | os.PathLike, design: Design = GRID) -> pd.DataFrame:
     N_RUNS, cell_of_run, cell_from_variables = design.n_runs, design.cell_of_run, design.cell_from_variables
     exit_codes, export_codes = {}, {}
     codes_path = os.path.join(root, "exit-codes.txt")
-    if os.path.isfile(codes_path):                       # one line per run of the script: "run simulation_code export_code", the last one counts
+    if os.path.isfile(
+        codes_path
+    ):  # one line per run of the script: "run simulation_code export_code", the last one counts
         with open(codes_path, encoding="utf-8") as fh:
             for line in fh:
                 parts = line.split()
@@ -160,37 +182,92 @@ def index_runs(root: str | os.PathLike, design: Design = GRID) -> pd.DataFrame:
         seen.add(number)
         folder = os.path.join(root, name)
         expected = cell_of_run(number) if number < N_RUNS else {}
-        row = dict(run=number, folder=folder, exported=False, **{k: expected.get(k) for k in names + ["seed", "kind"]},
-                   exit_code=exit_codes.get(number), export_code=export_codes.get(number), run_id="", result="", t_last_s=None, steps=None,
-                   receivers=None, rows_observations=None, rows_cpm_rx=None, rows_local=None, objects_true=None, parquet_mb=None, cell_matches=None,
-                   has_variables=None)
+        row = dict(
+            run=number,
+            folder=folder,
+            exported=False,
+            **{k: expected.get(k) for k in names + ["seed", "kind"]},
+            exit_code=exit_codes.get(number),
+            export_code=export_codes.get(number),
+            run_id="",
+            result="",
+            t_last_s=None,
+            steps=None,
+            receivers=None,
+            rows_observations=None,
+            rows_cpm_rx=None,
+            rows_local=None,
+            objects_true=None,
+            parquet_mb=None,
+            cell_matches=None,
+            has_variables=None,
+        )
         summary = os.path.join(folder, "parquet", "export_summary.json")
         if os.path.isfile(summary):
             with open(summary, encoding="utf-8") as fh:
                 info = json.load(fh)
-            row.update(exported=True, run_id=info.get("run_id", ""), result=info.get("result", ""), t_last_s=info.get("t_last_s"),
-                       steps=info.get("steps"), receivers=None if info.get("receivers") is None else len(info["receivers"]),
-                       rows_observations=info.get("rows", {}).get("observations"), rows_cpm_rx=info.get("rows", {}).get("cpm_rx"),
-                       rows_local=info.get("rows", {}).get("local"), objects_true=info.get("objects_true"),
-                       parquet_mb=round(sum(info.get("size_bytes", {}).values()) / 1e6, 1))
+            row.update(
+                exported=True,
+                run_id=info.get("run_id", ""),
+                result=info.get("result", ""),
+                t_last_s=info.get("t_last_s"),
+                steps=info.get("steps"),
+                receivers=None if info.get("receivers") is None else len(info["receivers"]),
+                rows_observations=info.get("rows", {}).get("observations"),
+                rows_cpm_rx=info.get("rows", {}).get("cpm_rx"),
+                rows_local=info.get("rows", {}).get("local"),
+                objects_true=info.get("objects_true"),
+                parquet_mb=round(sum(info.get("size_bytes", {}).values()) / 1e6, 1),
+            )
             cell = cell_from_variables(info.get("variables") or {})
             seed = info.get("seed")
             row["has_variables"] = cell is not None
-            if expected:                                 # a run without the variables of the design is not a run of it
-                row["cell_matches"] = bool(cell is not None and cell == {k: expected[k] for k in names} and seed == expected["seed"])
+            if expected:  # a run without the variables of the design is not a run of it
+                row["cell_matches"] = bool(
+                    cell is not None and cell == {k: expected[k] for k in names} and seed == expected["seed"]
+                )
                 if cell is not None and not row["cell_matches"]:
                     row.update(cell)
                     row["seed"] = seed
         rows.append(row)
     for number in range(N_RUNS):
         if number not in seen:
-            rows.append(dict(run=number, folder="", exported=False, **cell_of_run(number), exit_code=exit_codes.get(number),
-                             export_code=export_codes.get(number), run_id="", result="", t_last_s=None, steps=None, receivers=None,
-                             rows_observations=None, rows_cpm_rx=None, rows_local=None, objects_true=None, parquet_mb=None, cell_matches=None,
-                             has_variables=None))
+            rows.append(
+                dict(
+                    run=number,
+                    folder="",
+                    exported=False,
+                    **cell_of_run(number),
+                    exit_code=exit_codes.get(number),
+                    export_code=export_codes.get(number),
+                    run_id="",
+                    result="",
+                    t_last_s=None,
+                    steps=None,
+                    receivers=None,
+                    rows_observations=None,
+                    rows_cpm_rx=None,
+                    rows_local=None,
+                    objects_true=None,
+                    parquet_mb=None,
+                    cell_matches=None,
+                    has_variables=None,
+                )
+            )
     table = pd.DataFrame(rows).sort_values("run").reset_index(drop=True)
     int_factors = [n for n in names if isinstance(design.factors[n][0], int)]
-    for col in ("exit_code", "export_code", "steps", "receivers", "rows_observations", "rows_cpm_rx", "rows_local", "objects_true", "seed", *int_factors):
+    for col in (
+        "exit_code",
+        "export_code",
+        "steps",
+        "receivers",
+        "rows_observations",
+        "rows_cpm_rx",
+        "rows_local",
+        "objects_true",
+        "seed",
+        *int_factors,
+    ):
         table[col] = table[col].astype("Int64")
     return table
 
@@ -201,52 +278,84 @@ def check_grid(table: pd.DataFrame, design: Design = GRID) -> dict:
     N_RUNS, names = design.n_runs, list(design.names)
     in_grid = table["run"] < N_RUNS
     passed = table["exported"] & (table["result"] == "PASS")
-    good = table[in_grid & passed & (table["cell_matches"] == True)]  # noqa: E712
+    good = table[in_grid & passed & table["cell_matches"].eq(True)]
     done = set(good["run"])
     missing = sorted(set(range(N_RUNS)) - done)
-    no_variables = sorted(table.loc[in_grid & table["exported"] & (table["has_variables"] == False), "run"])  # noqa: E712
-    wrong_cell = sorted(table.loc[in_grid & (table["cell_matches"] == False) & (table["has_variables"] == True), "run"])  # noqa: E712
+    no_variables = sorted(table.loc[in_grid & table["exported"] & table["has_variables"].eq(False), "run"])
+    wrong_cell = sorted(table.loc[in_grid & table["cell_matches"].eq(False) & table["has_variables"].eq(True), "run"])
     failed_export = sorted(table.loc[in_grid & table["exported"] & (table["result"] != "PASS"), "run"])
     # a run whose script codes are not 0 and that is not exported with PASS (a run exported again by --check is fine)
     bad_code = (table["exit_code"].fillna(0) != 0) | (table["export_code"].fillna(0) != 0)
     failed_run = sorted(table.loc[in_grid & bad_code & ~passed, "run"])
     stray = sorted(table.loc[~in_grid, "run"])
     eval_seeds, cal_seeds = design.eval_seeds, design.cal_seeds
-    per_cell = (good.groupby(names).agg(evaluation=("seed", lambda s: int(sum(1 for v in s if v in eval_seeds))),
-                                        calibration=("seed", lambda s: int(sum(1 for v in s if v in cal_seeds))))
-                .reindex(pd.MultiIndex.from_product([design.factors[n] for n in names], names=names), fill_value=0)
-                .reset_index())
-    return dict(done=len(done), missing=missing, wrong_cell=wrong_cell, no_variables=no_variables, failed_export=failed_export,
-                failed_run=failed_run, stray=stray, per_cell=per_cell, complete=not missing and not wrong_cell and not no_variables)
+    per_cell = (
+        good.groupby(names)
+        .agg(
+            evaluation=("seed", lambda s: int(sum(1 for v in s if v in eval_seeds))),
+            calibration=("seed", lambda s: int(sum(1 for v in s if v in cal_seeds))),
+        )
+        .reindex(pd.MultiIndex.from_product([design.factors[n] for n in names], names=names), fill_value=0)
+        .reset_index()
+    )
+    return dict(
+        done=len(done),
+        missing=missing,
+        wrong_cell=wrong_cell,
+        no_variables=no_variables,
+        failed_export=failed_export,
+        failed_run=failed_run,
+        stray=stray,
+        per_cell=per_cell,
+        complete=not missing and not wrong_cell and not no_variables,
+    )
 
 
 def format_check(c: dict, design: Design = GRID) -> str:
     names = list(design.names)
-    lines = ["runs done: %d of %d (%d evaluation, %d calibration)" % (
-        c["done"], design.n_runs, int(c["per_cell"]["evaluation"].sum()), int(c["per_cell"]["calibration"].sum()))]
+    lines = [
+        "runs done: %d of %d (%d evaluation, %d calibration)"
+        % (c["done"], design.n_runs, int(c["per_cell"]["evaluation"].sum()), int(c["per_cell"]["calibration"].sum()))
+    ]
     per_cell = c["per_cell"]
     full = (per_cell["evaluation"] >= len(design.eval_seeds)) & (per_cell["calibration"] >= len(design.cal_seeds))
     started = (per_cell["evaluation"] + per_cell["calibration"]) > 0
     lines.append("cells complete: %d of %d, started: %d" % (int(full.sum()), len(per_cell), int(started.sum())))
     short = per_cell[started & ~full]
     if len(short):
-        lines.append("cells started and not complete (evaluation+calibration runs): " + "; ".join(
-            "/".join(str(getattr(r, n)) for n in names) + " %d+%d" % (r.evaluation, r.calibration) for r in short.itertuples()))
+        lines.append(
+            "cells started and not complete (evaluation+calibration runs): "
+            + "; ".join(
+                "/".join(str(getattr(r, n)) for n in names) + " %d+%d" % (r.evaluation, r.calibration)
+                for r in short.itertuples()
+            )
+        )
     if c["failed_run"]:
         lines.append("runs that ended with an error: " + compact(c["failed_run"]))
     if c["failed_export"]:
         lines.append("runs whose export did not pass: " + compact(c["failed_export"]))
     if c["wrong_cell"]:
-        lines.append("runs whose variables are not those of their run number (the order of the runs is not the one assumed): " + compact(c["wrong_cell"]))
+        lines.append(
+            "runs whose variables are not those of their run number (the order of the runs is not the one assumed): "
+            + compact(c["wrong_cell"])
+        )
     if c["no_variables"]:
-        lines.append("runs exported without the variables of the design (%s; not runs of the configuration %s?): %s" % (
-            ", ".join(names), design.config, compact(c["no_variables"])))
+        lines.append(
+            "runs exported without the variables of the design (%s; not runs of the configuration %s?): %s"
+            % (", ".join(names), design.config, compact(c["no_variables"]))
+        )
     if c["stray"]:
         lines.append("run folders with a number outside the grid (ignored): " + compact(c["stray"]))
     if c["missing"]:
         lines.append("missing: %d run(s): %s" % (len(c["missing"]), compact(c["missing"])))
-        option = "" if design.config == "grid" else " --%s" % design.config.replace("_", "-")     # --control, --control-abl
-        lines.append("to run them: bash d1_grid.sh%s --runs " % option + compact(c["missing"]) + "   (or bash d1_grid.sh%s alone: it runs what is missing)" % option)
+        option = (
+            "" if design.config == "grid" else " --%s" % design.config.replace("_", "-")
+        )  # --control, --control-abl
+        lines.append(
+            "to run them: bash d1_grid.sh%s --runs " % option
+            + compact(c["missing"])
+            + "   (or bash d1_grid.sh%s alone: it runs what is missing)" % option
+        )
     lines.append("grid: %s" % ("complete" if c["complete"] else "incomplete"))
     return "\n".join(lines)
 
@@ -266,9 +375,16 @@ def compact(numbers: list) -> str:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Index and check the exported runs of the core grid (task D1) or of the control grid (task E2).")
+    ap = argparse.ArgumentParser(
+        description="Index and check the exported runs of the core grid (task D1) or of the control grid (task E2)."
+    )
     ap.add_argument("root", help="the results folder of the grid (holds the run folders aoc-<config>-<n>)")
-    ap.add_argument("--design", choices=sorted(DESIGNS), default="grid", help="the design: grid (default), control, control_abl or control_fixed")
+    ap.add_argument(
+        "--design",
+        choices=sorted(DESIGNS),
+        default="grid",
+        help="the design: grid (default), control, control_abl or control_fixed",
+    )
     ap.add_argument("--out", default=None, help="write the index (one row per run) to this CSV file")
     ap.add_argument("--missing", default=None, help="write the missing run numbers, one per line, to this file")
     ap.add_argument("--list", action="store_true", help="print the table of the runs (run number, cell, seed) and stop")

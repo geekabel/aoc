@@ -2191,6 +2191,7 @@ ratio from 0.12 to 0.15 only).
 
 Needs only the Python standard library.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -2200,18 +2201,22 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT = ROOT / "artery-ext" / "grid"
 
-DENSITIES = {"low": 250.0, "medium": 450.0, "high": 700.0}     # vehicles per hour per approach, three approaches (about 15, 25 and 40 cars)
-PENETRATIONS = (25, 100)                                           # the control grid: the share of the cars with V2X, drawn in the route file
-CONTROL_DENSITIES = ("low", "high")                                # the control grid runs two of the three densities
-LOAD_STATIONS = (0, 12, 24, 36)                                   # the control grid: the load stations around the junction
-LOAD_GRID = 6                                                      # the stations stand on a 6 x 6 grid ...
-LOAD_SPACING = 80.0                                                # ... with 80 m between them, centred on the junction
-CENTRE = (300.42, 299.50)                                          # the junction C of the road (vru.net.xml)
-CYCLE = 90.0                                                      # the light cycle of the junction (s), north-south green first
-STARTS = (CYCLE, 2 * CYCLE, 3 * CYCLE)                            # the events start at the start of a cycle, like C5 at 0 s
-EVENTS = tuple(t + 16.6 for t in STARTS)                          # the pedestrian comes out of the alley at these times (s)
+DENSITIES = {
+    "low": 250.0,
+    "medium": 450.0,
+    "high": 700.0,
+}  # vehicles per hour per approach, three approaches (about 15, 25 and 40 cars)
+PENETRATIONS = (25, 100)  # the control grid: the share of the cars with V2X, drawn in the route file
+CONTROL_DENSITIES = ("low", "high")  # the control grid runs two of the three densities
+LOAD_STATIONS = (0, 12, 24, 36)  # the control grid: the load stations around the junction
+LOAD_GRID = 6  # the stations stand on a 6 x 6 grid ...
+LOAD_SPACING = 80.0  # ... with 80 m between them, centred on the junction
+CENTRE = (300.42, 299.50)  # the junction C of the road (vru.net.xml)
+CYCLE = 90.0  # the light cycle of the junction (s), north-south green first
+STARTS = (CYCLE, 2 * CYCLE, 3 * CYCLE)  # the events start at the start of a cycle, like C5 at 0 s
+EVENTS = tuple(t + 16.6 for t in STARTS)  # the pedestrian comes out of the alley at these times (s)
 DURATION = 330.0
-TURNS = (("N", 0.6), ("R", 0.2), ("L", 0.2))                     # straight, right, left
+TURNS = (("N", 0.6), ("R", 0.2), ("L", 0.2))  # straight, right, left
 
 # the legs: approach edges to the centre and exit edges from it, in the order north, east, south, west
 LEGS = {
@@ -2231,31 +2236,47 @@ def route_edges(frm: str, to: str) -> str:
 
 def header(density: str, rate: float, pen: int | None = None) -> str:
     if pen is None:
-        what = "<!-- Core grid of the plan (task D1), density %s: %.0f vehicles per hour on each of the north, east and west approaches," % (density, rate)
+        what = (
+            "<!-- Core grid of the plan (task D1), density %s: %.0f vehicles per hour on each of the north, east and "
+            "west approaches," % (density, rate)
+        )
     else:
-        what = ("<!-- Control grid of the plan (task E2), density %s, penetration %d %%: %.0f vehicles per hour on each of the north, east and west "
-                "approaches, %.0f of them with V2X (the flows eq_*) and %.0f without (bg_*)," % (density, pen, rate, rate * pen / 100.0, rate * (100 - pen) / 100.0))
-    return "\n".join([
-        '<?xml version="1.0" encoding="UTF-8"?>',
-        "<!-- Written by artery-ext/tools/make_grid_scenario.py. Do not edit by hand. -->",
-        what,
-        "     random arrivals, 60% straight, 20% right, 20% left; the south approach carries the event vehicles only;",
-        "     the event of C5 three times (started at %s s, the pedestrian out of the alley 16.6 s later). -->" % ", ".join("%.0f" % t for t in STARTS),
-        "<routes>",
-        '    <vType id="car" vClass="passenger" length="4.5" width="1.8" height="1.5" maxSpeed="13.89" speedFactor="1.0" speedDev="0.0"',
-        '           sigma="0.0" accel="2.6" decel="4.5" minGap="2.5" tau="1.0" lcKeepRight="0" lcSpeedGain="0" lcStrategic="1"/>',
-        '    <vType id="flow" vClass="passenger" length="4.5" width="1.8" height="1.5" maxSpeed="13.89" speedFactor="1.0" speedDev="0.1"',
-        '           sigma="0.5" accel="2.6" decel="4.5" minGap="2.5" tau="1.0"/>',
-        '    <vType id="truck" vClass="truck" length="12.0" width="2.5" height="4.0" maxSpeed="13.89" speedFactor="1.0" speedDev="0.0"',
-        '           sigma="0.0" accel="1.0" decel="4.0" minGap="2.5" tau="1.0" guiShape="truck"/>',
-        '    <vType id="ped" vClass="pedestrian" length="0.5" width="0.5" height="1.7" maxSpeed="1.4" speedFactor="1.0" speedDev="0.0"/>',
-        "",
-        '    <route id="northbound" edges="S0S1 S1C CN0"/>',
-        '    <route id="southbound" edges="N0C CS1 S1S0"/>',
-    ])
+        what = (
+            "<!-- Control grid of the plan (task E2), density %s, penetration %d %%: %.0f vehicles per hour on each "
+            "of the north, east and west "
+            "approaches, %.0f of them with V2X (the flows eq_*) and %.0f without (bg_*),"
+            % (density, pen, rate, rate * pen / 100.0, rate * (100 - pen) / 100.0)
+        )
+    return "\n".join(
+        [
+            '<?xml version="1.0" encoding="UTF-8"?>',
+            "<!-- Written by artery-ext/tools/make_grid_scenario.py. Do not edit by hand. -->",
+            what,
+            "     random arrivals, 60% straight, 20% right, 20% left; the south approach carries the event vehicles "
+            "only;",
+            "     the event of C5 three times (started at %s s, the pedestrian out of the alley 16.6 s later). -->"
+            % ", ".join("%.0f" % t for t in STARTS),
+            "<routes>",
+            '    <vType id="car" vClass="passenger" length="4.5" width="1.8" height="1.5" maxSpeed="13.89" '
+            'speedFactor="1.0" speedDev="0.0"',
+            '           sigma="0.0" accel="2.6" decel="4.5" minGap="2.5" tau="1.0" lcKeepRight="0" lcSpeedGain="0" '
+            'lcStrategic="1"/>',
+            '    <vType id="flow" vClass="passenger" length="4.5" width="1.8" height="1.5" maxSpeed="13.89" '
+            'speedFactor="1.0" speedDev="0.1"',
+            '           sigma="0.5" accel="2.6" decel="4.5" minGap="2.5" tau="1.0"/>',
+            '    <vType id="truck" vClass="truck" length="12.0" width="2.5" height="4.0" maxSpeed="13.89" '
+            'speedFactor="1.0" speedDev="0.0"',
+            '           sigma="0.0" accel="1.0" decel="4.0" minGap="2.5" tau="1.0" guiShape="truck"/>',
+            '    <vType id="ped" vClass="pedestrian" length="0.5" width="0.5" height="1.7" maxSpeed="1.4" '
+            'speedFactor="1.0" speedDev="0.0"/>',
+            "",
+            '    <route id="northbound" edges="S0S1 S1C CN0"/>',
+            '    <route id="southbound" edges="N0C CS1 S1S0"/>',
+        ]
+    )
 
 
-FLOW_LEGS = ("N", "E", "W")                                       # the south approach carries the event vehicles only
+FLOW_LEGS = ("N", "E", "W")  # the south approach carries the event vehicles only
 
 
 def distributions() -> list:
@@ -2266,7 +2287,9 @@ def distributions() -> list:
         lines.append('    <routeDistribution id="from_%s">' % leg)
         for turn, share in TURNS:
             to = info["straight"] if turn == "N" else (info["right"] if turn == "R" else info["left"])
-            lines.append('        <route id="%s_%s" edges="%s" probability="%.1f"/>' % (leg, to, route_edges(leg, to), share))
+            lines.append(
+                '        <route id="%s_%s" edges="%s" probability="%.1f"/>' % (leg, to, route_edges(leg, to), share)
+            )
         lines.append("    </routeDistribution>")
     return lines
 
@@ -2274,11 +2297,22 @@ def distributions() -> list:
 def event_vehicles(k: int, t: float) -> list:
     """The actors of one event, from the timing of C5 (the pedestrian out of the alley at t)."""
     tag = "_%d" % k
-    car = '    <vehicle id="%s%s" type="car" route="%s" depart="%.1f" departLane="2" departPos="%.1f" departSpeed="13.89"/>'
+    car = (
+        '    <vehicle id="%s%s" type="car" route="%s" depart="%.1f" departLane="2" departPos="%.1f" '
+        'departSpeed="13.89"/>'
+    )
     return [
-        (t - 45.0, '    <vehicle id="truck%s" type="truck" route="northbound" depart="%.1f" departLane="1" departPos="0.0" departSpeed="13.89">'
-                   '<stop lane="S0S1_1" endPos="246.8" duration="50"/></vehicle>' % (tag, t - 45.0)),
-        (t - 16.6, '    <person id="ped%s" type="ped" depart="%.1f" departPos="20.0"><walk from="alley" to="S1S0" arrivalPos="80.0"/></person>' % (tag, t - 16.6)),
+        (
+            t - 45.0,
+            '    <vehicle id="truck%s" type="truck" route="northbound" depart="%.1f" departLane="1" departPos="0.0" '
+            'departSpeed="13.89">'
+            '<stop lane="S0S1_1" endPos="246.8" duration="50"/></vehicle>' % (tag, t - 45.0),
+        ),
+        (
+            t - 16.6,
+            '    <person id="ped%s" type="ped" depart="%.1f" departPos="20.0"><walk from="alley" to="S1S0" '
+            'arrivalPos="80.0"/></person>' % (tag, t - 16.6),
+        ),
         (t - 16.6, car % ("helper_a", tag, "southbound", t - 16.6, 40.0)),
         (t - 16.1, car % ("helper_b", tag, "northbound", t - 16.1, 90.0)),
         (t - 13.1, car % ("ego", tag, "northbound", t - 13.1, 0.0)),
@@ -2296,8 +2330,13 @@ def flows(rate: float, pen: int | None = None) -> list:
         for kind, part in parts:
             if part <= 0.0:
                 continue
-            lines.append((0.0, '    <flow id="%s_%s" type="flow" route="from_%s" begin="0" end="%.0f" period="exp(%.5f)" departLane="best" departSpeed="max"/>'
-                          % (kind, leg, leg, DURATION, part / 3600.0)))
+            lines.append(
+                (
+                    0.0,
+                    '    <flow id="%s_%s" type="flow" route="from_%s" begin="0" end="%.0f" period="exp(%.5f)" '
+                    'departLane="best" departSpeed="max"/>' % (kind, leg, leg, DURATION, part / 3600.0),
+                )
+            )
     return lines
 
 
@@ -2306,38 +2345,47 @@ def routes_xml(density: str, pen: int | None = None) -> str:
     items = flows(rate, pen)
     for k, t in enumerate(EVENTS, start=1):
         items.extend(event_vehicles(k, t))
-    items.sort(key=lambda item: item[0])                       # SUMO wants the file sorted by departure
-    lines = [header(density, rate, pen)] + distributions() + ["", "    <!-- the events of C5 and the background flows, sorted by departure -->"]
+    items.sort(key=lambda item: item[0])  # SUMO wants the file sorted by departure
+    lines = (
+        [header(density, rate, pen)]
+        + distributions()
+        + ["", "    <!-- the events of C5 and the background flows, sorted by departure -->"]
+    )
     lines += [text for _, text in items]
     lines.append("</routes>")
     return "\n".join(lines) + "\n"
 
 
 def sumocfg_xml(name: str) -> str:
-    return "\n".join([
-        '<?xml version="1.0" encoding="UTF-8"?>',
-        "<!-- Written by artery-ext/tools/make_grid_scenario.py. Do not edit by hand. -->",
-        "<configuration>",
-        "    <input>",
-        '        <net-file value="vru.net.xml"/>',
-        '        <route-files value="%s.rou.xml"/>' % name,
-        '        <additional-files value="vru.poly.xml"/>',
-        "    </input>",
-        "    <time>",
-        '        <begin value="0"/>',
-        '        <step-length value="0.1"/>',
-        "    </time>",
-        "    <processing>",
-        '        <collision.action value="warn"/>',
-        '        <time-to-teleport value="-1"/>',
-        '        <pedestrian.model value="striping"/>',
-        "    </processing>",
-        "    <report>",
-        '        <verbose value="false"/>',
-        '        <no-step-log value="true"/>',
-        "    </report>",
-        "</configuration>",
-    ]) + "\n"
+    return (
+        "\n".join(
+            [
+                '<?xml version="1.0" encoding="UTF-8"?>',
+                "<!-- Written by artery-ext/tools/make_grid_scenario.py. Do not edit by hand. -->",
+                "<configuration>",
+                "    <input>",
+                '        <net-file value="vru.net.xml"/>',
+                '        <route-files value="%s.rou.xml"/>' % name,
+                '        <additional-files value="vru.poly.xml"/>',
+                "    </input>",
+                "    <time>",
+                '        <begin value="0"/>',
+                '        <step-length value="0.1"/>',
+                "    </time>",
+                "    <processing>",
+                '        <collision.action value="warn"/>',
+                '        <time-to-teleport value="-1"/>',
+                '        <pedestrian.model value="striping"/>',
+                "    </processing>",
+                "    <report>",
+                '        <verbose value="false"/>',
+                '        <no-step-log value="true"/>',
+                "    </report>",
+                "</configuration>",
+            ]
+        )
+        + "\n"
+    )
 
 
 def load_stations_xml(n: int) -> str:
@@ -2349,10 +2397,13 @@ def load_stations_xml(n: int) -> str:
             x, y = CENTRE[0] + (i - half) * LOAD_SPACING, CENTRE[1] + (j - half) * LOAD_SPACING
             points.append(((x - CENTRE[0]) ** 2 + (y - CENTRE[1]) ** 2, i, j, x, y))
     points.sort()
-    lines = ['<?xml version="1.0" encoding="UTF-8"?>',
-             "<!-- Written by artery-ext/tools/make_grid_scenario.py. Do not edit by hand. -->",
-             "<!-- Control grid of the plan (task E2): %d load stations around the junction, on a grid of %.0f m, the closest first. -->" % (n, LOAD_SPACING),
-             "<nodes>"]
+    lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        "<!-- Written by artery-ext/tools/make_grid_scenario.py. Do not edit by hand. -->",
+        "<!-- Control grid of the plan (task E2): %d load stations around the junction, on a grid of %.0f m, the "
+        "closest first. -->" % (n, LOAD_SPACING),
+        "<nodes>",
+    ]
     for _, i, j, x, y in points[:n]:
         lines.append('    <rsu id="load_%d_%d" positionX="%.2f" positionY="%.2f"/>' % (i, j, x, y))
     lines.append("</nodes>")
@@ -2366,7 +2417,7 @@ def files() -> dict:
     for density in DENSITIES:
         out["grid_%s.rou.xml" % density] = routes_xml(density)
         out["grid_%s.sumo.cfg" % density] = sumocfg_xml("grid_%s" % density)
-        for pen in (PENETRATIONS if density in CONTROL_DENSITIES else ()):
+        for pen in PENETRATIONS if density in CONTROL_DENSITIES else ():
             name = "control_%s_p%d" % (density, pen)
             out[name + ".rou.xml"] = routes_xml(density, pen)
             out[name + ".sumo.cfg"] = sumocfg_xml(name)
@@ -2374,7 +2425,9 @@ def files() -> dict:
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Write the SUMO route files and configurations of the core grid and of the control grid.")
+    ap = argparse.ArgumentParser(
+        description="Write the SUMO route files and configurations of the core grid and of the control grid."
+    )
     ap.add_argument("--check", action="store_true", help="write nothing; exit with 1 if a file is out of date")
     ap.add_argument("--out", default=str(OUT), help="output folder (default: artery-ext/grid)")
     args = ap.parse_args(argv)
@@ -2425,6 +2478,7 @@ write_exporter() {
     put_file "$EXPORTER" <<'D1_FILE_EOF' || return 1
 #!/usr/bin/env python3
 """Export of the logs of the Artery logger (CSV) to parquet files with the schema of the observations table."""
+
 import argparse
 import json
 import math
@@ -2439,11 +2493,26 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 EXPORT_VERSION = "1.3"
-ACTOR_PATTERN = re.compile(r"(ego|helper_[abc]|truck)(_\d+)?")   # the actors of the scripted events (C5 and the grid of D1)
+ACTOR_PATTERN = re.compile(
+    r"(ego|helper_[abc]|truck)(_\d+)?"
+)  # the actors of the scripted events (C5 and the grid of D1)
 
 # station types of ETSI (vanetza::geonet::StationType)
-STATION_TYPES = {0: "unknown", 1: "pedestrian", 2: "cyclist", 3: "moped", 4: "motorcycle", 5: "passenger_car", 6: "bus",
-                 7: "light_truck", 8: "heavy_truck", 9: "trailer", 10: "special_vehicle", 11: "tram", 15: "rsu"}
+STATION_TYPES = {
+    0: "unknown",
+    1: "pedestrian",
+    2: "cyclist",
+    3: "moped",
+    4: "motorcycle",
+    5: "passenger_car",
+    6: "bus",
+    7: "light_truck",
+    8: "heavy_truck",
+    9: "trailer",
+    10: "special_vehicle",
+    11: "tram",
+    15: "rsu",
+}
 # class written in the CPM by CpService: vehicle sub class = traffic participant type, VRU profile number
 VRU_PROFILES = {1: "pedestrian", 2: "cyclist", 3: "motorcycle", 4: "animal"}
 # sensor category of Artery -> source name in the observations table
@@ -2487,7 +2556,11 @@ OBS_COLUMNS = [
     ("t_pos", "float64", "time of the true state that the position comes from in s"),
     ("tx_station_id", "int64", "ETSI station id of the sender of the CPM"),
     ("reference_time_ms", "int64", "reference time of the CPM, ms since 2004-01-01"),
-    ("meas_src", "string", "where the sender got the measurement of a CPM object from: an on-board sensor category, or cam_msg"),
+    (
+        "meas_src",
+        "string",
+        "where the sender got the measurement of a CPM object from: an on-board sensor category, or cam_msg",
+    ),
 ]
 
 
@@ -2532,8 +2605,8 @@ def cpm_class(label):
 
 
 def choose_receivers(option, tx, local, nodes, seed):
-    """The receivers whose observations are written: None for all, a comma-separated list, or 'auto:N' for the actors of the scripted events plus N equipped
-    vehicles drawn at random.
+    """The receivers whose observations are written: None for all, a comma-separated list, or 'auto:N' for the actors of
+    the scripted events plus N equipped vehicles drawn at random.
     """
     option = (option or "all").strip()
     if option == "all":
@@ -2544,8 +2617,15 @@ def choose_receivers(option, tx, local, nodes, seed):
         except ValueError:
             die("--receivers auto:N needs a whole number, not %r" % option[5:])
         candidates = sorted(set(tx["tx_id"].dropna().astype(str))) if len(tx) else []
-        actors = sorted({v for v in set(local["node_id"].dropna().astype(str)) | set(nodes["node_id"].dropna().astype(str)) | set(candidates)
-                         if ACTOR_PATTERN.fullmatch(v)})
+        actors = sorted(
+            {
+                v
+                for v in set(local["node_id"].dropna().astype(str))
+                | set(nodes["node_id"].dropna().astype(str))
+                | set(candidates)
+                if ACTOR_PATTERN.fullmatch(v)
+            }
+        )
         pool = [v for v in candidates if v not in actors]
         if len(pool) < n:
             pool = sorted({v for v in nodes["node_id"].dropna().astype(str)} - set(actors))
@@ -2561,7 +2641,7 @@ def iteration_variables(text):
         part = part.strip().lstrip("$")
         if "=" in part:
             name, value = part.split("=", 1)
-            out[name.strip()] = value.strip().strip('"')         # OMNeT++ keeps the quotes of a quoted iteration value
+            out[name.strip()] = value.strip().strip('"')  # OMNeT++ keeps the quotes of a quoted iteration value
     return out
 
 
@@ -2588,10 +2668,15 @@ def main():
     ap.add_argument("--out", default=None, help="output folder (default: RUN_DIR/parquet)")
     ap.add_argument("--weather", default="", help="weather label stored in the observations table")
     ap.add_argument("--pdr-window", type=float, default=1.0, help="window of pdr_window in s (default 1.0)")
-    ap.add_argument("--receivers", default="all",
-                    help="whose observations to write: 'all' (default), 'auto:N' (the actors of the scripted events, ego*, helper_*, truck*, "
-                         "plus N other senders of CPMs drawn with the seed of the run) or a comma-separated list of SUMO ids. The other "
-                         "tables hold every vehicle. Task D1: the observations of every receiver of a dense run would be far too many rows.")
+    ap.add_argument(
+        "--receivers",
+        default="all",
+        help="whose observations to write: 'all' (default), 'auto:N' (the actors of the scripted events, ego*, "
+        "helper_*, truck*, "
+        "plus N other senders of CPMs drawn with the seed of the run) or a comma-separated list of SUMO ids. The other "
+        "tables hold every vehicle. Task D1: the observations of every receiver of a dense run would be far too many "
+        "rows.",
+    )
     args = ap.parse_args()
 
     run_dir = os.path.abspath(args.run_dir)
@@ -2611,18 +2696,54 @@ def main():
     variables = iteration_variables(run.get("iteration_vars", ""))
 
     truth = read_csv(run_dir, "truth.csv", {"obj_id": "string", "station_type": "Int64"})
-    nodes = read_csv(run_dir, "nodes.csv", {"node": "string", "node_id": "string", "station_id": "Int64", "module": "string"})
-    tx = read_csv(run_dir, "cpm_tx.csv", {"tx_node": "string", "tx_id": "string", "station_id": "int64", "reference_time_ms": "int64"})
-    obj = read_csv(run_dir, "cpm_obj.csv", {"station_id": "int64", "reference_time_ms": "int64", "object_id": "Int64",
-                                            "class_label": "string", "sensor_ids": "string", "object_age_ms": "Int64",
-                                            "quality": "Int64", "speed_cms": "Int64", "direction_raw": "Int64"})
-    rx = read_csv(run_dir, "cpm_rx.csv", {"rx_node": "string", "rx_id": "string", "station_id": "int64", "reference_time_ms": "int64"})
-    local = read_csv(run_dir, "local.csv", {"node": "string", "node_id": "string", "sensor": "string", "category": "string",
-                                            "obj_id": "string", "track_id": "int64"})
+    nodes = read_csv(
+        run_dir, "nodes.csv", {"node": "string", "node_id": "string", "station_id": "Int64", "module": "string"}
+    )
+    tx = read_csv(
+        run_dir,
+        "cpm_tx.csv",
+        {"tx_node": "string", "tx_id": "string", "station_id": "int64", "reference_time_ms": "int64"},
+    )
+    obj = read_csv(
+        run_dir,
+        "cpm_obj.csv",
+        {
+            "station_id": "int64",
+            "reference_time_ms": "int64",
+            "object_id": "Int64",
+            "class_label": "string",
+            "sensor_ids": "string",
+            "object_age_ms": "Int64",
+            "quality": "Int64",
+            "speed_cms": "Int64",
+            "direction_raw": "Int64",
+        },
+    )
+    rx = read_csv(
+        run_dir,
+        "cpm_rx.csv",
+        {"rx_node": "string", "rx_id": "string", "station_id": "int64", "reference_time_ms": "int64"},
+    )
+    local = read_csv(
+        run_dir,
+        "local.csv",
+        {
+            "node": "string",
+            "node_id": "string",
+            "sensor": "string",
+            "category": "string",
+            "obj_id": "string",
+            "track_id": "int64",
+        },
+    )
     cbr = read_csv(run_dir, "cbr.csv", {"node": "string", "node_id": "string"})
     drop = None
     if os.path.isfile(os.path.join(run_dir, "cpm_drop.csv")):
-        drop = read_csv(run_dir, "cpm_drop.csv", {"rx_node": "string", "rx_id": "string", "station_id": "int64", "reference_time_ms": "int64"})
+        drop = read_csv(
+            run_dir,
+            "cpm_drop.csv",
+            {"rx_node": "string", "rx_id": "string", "station_id": "int64", "reference_time_ms": "int64"},
+        )
 
     checks = {}
     if truth.empty:
@@ -2643,7 +2764,20 @@ def main():
     checks["truth_velocity_error_mps_median"] = round(float(err.median()), 4) if len(err) else None
     checks["truth_velocity_error_mps_p95"] = round(float(err.quantile(0.95)), 4) if len(err) else None
 
-    truth_cols = ["t", "obj_id", "x", "y", "speed", "heading_deg", "vx", "vy", "length", "width", "station_type", "class"]
+    truth_cols = [
+        "t",
+        "obj_id",
+        "x",
+        "y",
+        "speed",
+        "heading_deg",
+        "vx",
+        "vy",
+        "length",
+        "width",
+        "station_type",
+        "class",
+    ]
     truth = truth[truth_cols]
 
     # ---------------------------------------------------------------- CPMs sent
@@ -2704,7 +2838,9 @@ def main():
     raw = obj["direction_raw"].astype("float64")
     both = matched & raw.notna()
     if both.any():
-        as_rad = np.abs(((raw[both] / 10.0) - np.deg2rad(gt_heading[both.to_numpy()]) + math.pi) % (2 * math.pi) - math.pi)
+        as_rad = np.abs(
+            ((raw[both] / 10.0) - np.deg2rad(gt_heading[both.to_numpy()]) + math.pi) % (2 * math.pi) - math.pi
+        )
         as_deg = np.abs(((raw[both] / 10.0) - gt_heading[both.to_numpy()] + 180.0) % 360.0 - 180.0)
         checks["cpm_direction_error_if_tenths_of_radian_median_rad"] = round(float(np.median(as_rad)), 3)
         checks["cpm_direction_error_if_tenths_of_degree_median_deg"] = round(float(np.median(as_deg)), 1)
@@ -2719,17 +2855,25 @@ def main():
     det["rank"] = np.where(det["category"] == "CA", 1, 0)
     det = det.sort_values("rank", kind="stable").drop_duplicates(["node_id", "obj_id", "ms"], keep="first")
     obj["_ms"] = np.round(obj["t_meas"].to_numpy(float) * 1000.0).astype("int64")
-    origin = obj.merge(det[["node_id", "obj_id", "ms", "src"]], left_on=["tx_id", "gt_match_id", "_ms"],
-                       right_on=["node_id", "obj_id", "ms"], how="left")["src"].to_numpy(object)
+    origin = obj.merge(
+        det[["node_id", "obj_id", "ms", "src"]],
+        left_on=["tx_id", "gt_match_id", "_ms"],
+        right_on=["node_id", "obj_id", "ms"],
+        how="left",
+    )["src"].to_numpy(object)
     obj["meas_src"] = pd.array(origin, dtype="string")
     obj = obj.drop(columns=["_ms"])
     counts = obj["meas_src"].fillna("unknown").value_counts()
     checks["cpm_obj_by_origin"] = {str(k): int(v) for k, v in counts.items()}
     obj["delta_positive"] = obj["meas_delta_ms"] > 0
-    checks["cpm_obj_measured_before_reference_time_share"] = round(float(obj["delta_positive"].mean()), 4) if len(obj) else None
+    checks["cpm_obj_measured_before_reference_time_share"] = (
+        round(float(obj["delta_positive"].mean()), 4) if len(obj) else None
+    )
 
     # ---------------------------------------------------------------- CPMs received
-    rx = rx.merge(tx[key + ["t_tx", "t_ref", "tx_id", "ego_x", "ego_y", "n_objects"]], on=key, how="left", validate="many_to_one")
+    rx = rx.merge(
+        tx[key + ["t_tx", "t_ref", "tx_id", "ego_x", "ego_y", "n_objects"]], on=key, how="left", validate="many_to_one"
+    )
     checks["cpm_rx_rows"] = int(len(rx))
     checks["cpm_rx_matched_to_a_sent_cpm"] = int(rx["t_tx"].notna().sum())
     rx["delay"] = rx["t_rx"] - rx["t_tx"]
@@ -2744,7 +2888,7 @@ def main():
     for (tx_id, rx_id), idx in rx[rx["tx_id"].notna()].groupby(["tx_id", "rx_id"], sort=False).indices.items():
         rows = rx.index[rx["tx_id"].notna()][idx]
         t_rx = rx.loc[rows, "t_rx"].to_numpy(float)
-        t_sent_rx = np.sort(rx.loc[rows, "t_tx"].to_numpy(float))        # sending times of the CPMs received on this link
+        t_sent_rx = np.sort(rx.loc[rows, "t_tx"].to_numpy(float))  # sending times of the CPMs received on this link
         sent = tx_times.get(tx_id, np.array([]))
         n_sent = np.searchsorted(sent, t_rx, side="right") - np.searchsorted(sent, t_rx - w, side="right")
         n_got = np.searchsorted(t_sent_rx, t_rx, side="right") - np.searchsorted(t_sent_rx, t_rx - w, side="right")
@@ -2768,8 +2912,14 @@ def main():
         order = df[t_col].argsort(kind="stable")
         left = df.iloc[order].copy()
         left["_row"] = order
-        merged = pd.merge_asof(left, cbr[["t", "node_id", "cbr"]].rename(columns={"t": "_t_cbr", "node_id": id_col}),
-                               left_on=t_col, right_on="_t_cbr", by=id_col, direction="backward")
+        merged = pd.merge_asof(
+            left,
+            cbr[["t", "node_id", "cbr"]].rename(columns={"t": "_t_cbr", "node_id": id_col}),
+            left_on=t_col,
+            right_on="_t_cbr",
+            by=id_col,
+            direction="backward",
+        )
         merged = merged.sort_values("_row", kind="stable").drop(columns=["_row", "_t_cbr"])
         merged.index = df.index
         return merged
@@ -2798,28 +2948,79 @@ def main():
 
     # ---------------------------------------------------------------- observations
     n_loc = len(local_obs)
-    obs_local = pd.DataFrame({
-        "t_sim": local_obs["t"], "rx_station": local_obs["node_id"], "src": local_obs["src"],
-        "tx_station": pd.array([pd.NA] * n_loc, dtype="string"),
-        "obj_id": local_obs["track_id"].astype("string"), "class": local_obs["class"], "x": local_obs["x"], "y": local_obs["y"],
-        "vx": local_obs["vx"], "vy": local_obs["vy"], "sender_conf": np.nan, "t_meas": local_obs["t_last"], "t_rx": local_obs["t"],
-        "cbr": local_obs["cbr"], "pdr_window": np.nan, "gt_match_id": local_obs["obj_id"], "sensor": local_obs["sensor"],
-        "gt_dist": np.where(local_obs["x"].notna(), 0.0, np.nan), "t_pos": local_obs["t"],
-        "tx_station_id": pd.array([pd.NA] * n_loc, dtype="Int64"), "reference_time_ms": pd.array([pd.NA] * n_loc, dtype="Int64"),
-        "meas_src": local_obs["src"],
-    })
+    obs_local = pd.DataFrame(
+        {
+            "t_sim": local_obs["t"],
+            "rx_station": local_obs["node_id"],
+            "src": local_obs["src"],
+            "tx_station": pd.array([pd.NA] * n_loc, dtype="string"),
+            "obj_id": local_obs["track_id"].astype("string"),
+            "class": local_obs["class"],
+            "x": local_obs["x"],
+            "y": local_obs["y"],
+            "vx": local_obs["vx"],
+            "vy": local_obs["vy"],
+            "sender_conf": np.nan,
+            "t_meas": local_obs["t_last"],
+            "t_rx": local_obs["t"],
+            "cbr": local_obs["cbr"],
+            "pdr_window": np.nan,
+            "gt_match_id": local_obs["obj_id"],
+            "sensor": local_obs["sensor"],
+            "gt_dist": np.where(local_obs["x"].notna(), 0.0, np.nan),
+            "t_pos": local_obs["t"],
+            "tx_station_id": pd.array([pd.NA] * n_loc, dtype="Int64"),
+            "reference_time_ms": pd.array([pd.NA] * n_loc, dtype="Int64"),
+            "meas_src": local_obs["src"],
+        }
+    )
     v2x = rx_obs[rx_obs["t_tx"].notna()].merge(
-        obj[key + ["object_id", "class", "x", "y", "vx", "vy", "sender_conf", "t_meas", "t_pos", "gt_match_id", "gt_dist", "meas_src"]],
-        on=key, how="inner")
-    obs_v2x = pd.DataFrame({
-        "t_sim": v2x["t_rx"], "rx_station": v2x["rx_id"], "src": pd.array(["v2x"] * len(v2x), dtype="string"), "tx_station": v2x["tx_id"],
-        "obj_id": v2x["object_id"].astype("string"), "class": v2x["class"], "x": v2x["x"], "y": v2x["y"],
-        "vx": v2x["vx"], "vy": v2x["vy"], "sender_conf": v2x["sender_conf"], "t_meas": v2x["t_meas"], "t_rx": v2x["t_rx"],
-        "cbr": v2x["cbr"], "pdr_window": v2x["pdr_window"], "gt_match_id": v2x["gt_match_id"],
-        "sensor": pd.array([pd.NA] * len(v2x), dtype="string"), "gt_dist": v2x["gt_dist"], "t_pos": v2x["t_pos"],
-        "tx_station_id": v2x["station_id"].astype("Int64"), "reference_time_ms": v2x["reference_time_ms"].astype("Int64"),
-        "meas_src": v2x["meas_src"],
-    })
+        obj[
+            key
+            + [
+                "object_id",
+                "class",
+                "x",
+                "y",
+                "vx",
+                "vy",
+                "sender_conf",
+                "t_meas",
+                "t_pos",
+                "gt_match_id",
+                "gt_dist",
+                "meas_src",
+            ]
+        ],
+        on=key,
+        how="inner",
+    )
+    obs_v2x = pd.DataFrame(
+        {
+            "t_sim": v2x["t_rx"],
+            "rx_station": v2x["rx_id"],
+            "src": pd.array(["v2x"] * len(v2x), dtype="string"),
+            "tx_station": v2x["tx_id"],
+            "obj_id": v2x["object_id"].astype("string"),
+            "class": v2x["class"],
+            "x": v2x["x"],
+            "y": v2x["y"],
+            "vx": v2x["vx"],
+            "vy": v2x["vy"],
+            "sender_conf": v2x["sender_conf"],
+            "t_meas": v2x["t_meas"],
+            "t_rx": v2x["t_rx"],
+            "cbr": v2x["cbr"],
+            "pdr_window": v2x["pdr_window"],
+            "gt_match_id": v2x["gt_match_id"],
+            "sensor": pd.array([pd.NA] * len(v2x), dtype="string"),
+            "gt_dist": v2x["gt_dist"],
+            "t_pos": v2x["t_pos"],
+            "tx_station_id": v2x["station_id"].astype("Int64"),
+            "reference_time_ms": v2x["reference_time_ms"].astype("Int64"),
+            "meas_src": v2x["meas_src"],
+        }
+    )
     obs = pd.concat([obs_local, obs_v2x], ignore_index=True)
     obs["run_id"] = pd.array([run_id] * len(obs), dtype="string")
     obs["seed"] = np.int32(seed)
@@ -2855,24 +3056,46 @@ def main():
     # ---------------------------------------------------------------- summary and verdict
     v2x_rows = int((obs["src"] == "v2x").sum())
     summary = {
-        "export_version": EXPORT_VERSION, "logger_version": run.get("logger_version", ""), "run_dir": run_dir, "out_dir": out,
-        "run_id": run_id, "config": run.get("config", ""), "seed": seed, "weather": args.weather,
-        "iteration_vars": run.get("iteration_vars", ""), "variables": variables,
-        "receivers": None if receivers is None else sorted(receivers), "receivers_option": args.receivers,
-        "t_first_s": float(steps[0]), "t_last_s": float(steps[-1]), "steps": int(len(steps)),
-        "objects_true": int(truth["obj_id"].nunique()), "vehicles_with_middleware": int(nodes["node_id"].nunique()),
-        "rows": {"truth": int(len(truth)), "cpm_tx": int(len(tx)), "cpm_obj": int(len(obj)), "cpm_rx": int(len(rx)),
-                 "cpm_drop": int(len(drop)) if drop is not None else None,
-                 "local": int(len(local)), "observations": int(len(obs)), "observations_v2x": v2x_rows,
-                 "observations_local": int(len(obs)) - v2x_rows},
+        "export_version": EXPORT_VERSION,
+        "logger_version": run.get("logger_version", ""),
+        "run_dir": run_dir,
+        "out_dir": out,
+        "run_id": run_id,
+        "config": run.get("config", ""),
+        "seed": seed,
+        "weather": args.weather,
+        "iteration_vars": run.get("iteration_vars", ""),
+        "variables": variables,
+        "receivers": None if receivers is None else sorted(receivers),
+        "receivers_option": args.receivers,
+        "t_first_s": float(steps[0]),
+        "t_last_s": float(steps[-1]),
+        "steps": int(len(steps)),
+        "objects_true": int(truth["obj_id"].nunique()),
+        "vehicles_with_middleware": int(nodes["node_id"].nunique()),
+        "rows": {
+            "truth": int(len(truth)),
+            "cpm_tx": int(len(tx)),
+            "cpm_obj": int(len(obj)),
+            "cpm_rx": int(len(rx)),
+            "cpm_drop": int(len(drop)) if drop is not None else None,
+            "local": int(len(local)),
+            "observations": int(len(obs)),
+            "observations_v2x": v2x_rows,
+            "observations_local": int(len(obs)) - v2x_rows,
+        },
         "objects_per_cpm_mean": round(float(tx["n_objects"].mean()), 2) if len(tx) else None,
-        "age_v2x_s": {"median": round(float(obs.loc[obs["src"] == "v2x", "age"].median()), 4) if v2x_rows else None,
-                      "p95": round(float(obs.loc[obs["src"] == "v2x", "age"].quantile(0.95)), 4) if v2x_rows else None,
-                      "max": round(float(obs.loc[obs["src"] == "v2x", "age"].max()), 4) if v2x_rows else None},
+        "age_v2x_s": {
+            "median": round(float(obs.loc[obs["src"] == "v2x", "age"].median()), 4) if v2x_rows else None,
+            "p95": round(float(obs.loc[obs["src"] == "v2x", "age"].quantile(0.95)), 4) if v2x_rows else None,
+            "max": round(float(obs.loc[obs["src"] == "v2x", "age"].max()), 4) if v2x_rows else None,
+        },
         "sources": {str(k): int(v) for k, v in obs["src"].value_counts().items()},
         "classes_true": {str(k): int(v) for k, v in truth.drop_duplicates("obj_id")["class"].value_counts().items()},
         "checks": checks,
-        "size_bytes": {f: os.path.getsize(os.path.join(out, f)) for f in sorted(os.listdir(out)) if f.endswith(".parquet")},
+        "size_bytes": {
+            f: os.path.getsize(os.path.join(out, f)) for f in sorted(os.listdir(out)) if f.endswith(".parquet")
+        },
     }
     problems = []
     if len(tx) == 0:
@@ -2900,26 +3123,50 @@ def main():
     print("A8 EXPORT SUMMARY")
     print("  run:                 %s (config %s, seed set %d)" % (run_id, summary["config"], seed))
     print("  time covered:        %.1f s to %.1f s, %d steps" % (steps[0], steps[-1], len(steps)))
-    print("  true objects:        %d (%s)" % (summary["objects_true"], ", ".join("%d %s" % (v, k) for k, v in summary["classes_true"].items())))
+    print(
+        "  true objects:        %d (%s)"
+        % (summary["objects_true"], ", ".join("%d %s" % (v, k) for k, v in summary["classes_true"].items()))
+    )
     dropped = "" if r["cpm_drop"] is None else ", %d dropped on purpose" % r["cpm_drop"]
-    print("  CPMs:                %d sent, %d received, %.1f objects per CPM on average%s"
-          % (r["cpm_tx"], r["cpm_rx"], summary["objects_per_cpm_mean"] or 0, dropped))
+    print(
+        "  CPMs:                %d sent, %d received, %.1f objects per CPM on average%s"
+        % (r["cpm_tx"], r["cpm_rx"], summary["objects_per_cpm_mean"] or 0, dropped)
+    )
     if variables:
         print("  variables:           %s" % ", ".join("%s = %s" % kv for kv in variables.items()))
-    print("  observations:        %d rows = %d from CPMs + %d from on-board sensors" % (r["observations"], r["observations_v2x"], r["observations_local"]))
+    print(
+        "  observations:        %d rows = %d from CPMs + %d from on-board sensors"
+        % (r["observations"], r["observations_v2x"], r["observations_local"])
+    )
     print("  sources:             " + ", ".join("%s %d" % (k, v) for k, v in summary["sources"].items()))
     a = summary["age_v2x_s"]
     print("  age of CPM objects:  median %s s, 95%% below %s s, longest %s s" % (a["median"], a["p95"], a["max"]))
-    print("  check, CPM objects matched to a true object within 2 cm: %d of %d (largest distance %s m)"
-          % (c["cpm_obj_matched_within_2cm"], c["cpm_obj_rows"], c["cpm_obj_gt_dist_max_m"]))
-    print("  check, received CPMs matched to a sent CPM: %d of %d" % (c["cpm_rx_matched_to_a_sent_cpm"], c["cpm_rx_rows"]))
+    print(
+        "  check, CPM objects matched to a true object within 2 cm: %d of %d (largest distance %s m)"
+        % (c["cpm_obj_matched_within_2cm"], c["cpm_obj_rows"], c["cpm_obj_gt_dist_max_m"])
+    )
+    print(
+        "  check, received CPMs matched to a sent CPM: %d of %d" % (c["cpm_rx_matched_to_a_sent_cpm"], c["cpm_rx_rows"])
+    )
     print("  check, sensor detections with a true state: %d of %d" % (c["local_rows_with_true_state"], c["local_rows"]))
     print("  check, speed components against displacement: median error %s m/s" % c["truth_velocity_error_mps_median"])
     if "cpm_direction_error_if_tenths_of_radian_median_rad" in c:
-        print("  note, direction field of the CPM: median error %s rad if read as tenths of a radian, %s deg if read as tenths of a degree"
-              % (c["cpm_direction_error_if_tenths_of_radian_median_rad"], c["cpm_direction_error_if_tenths_of_degree_median_deg"]))
-    print("  share of CPM objects measured before the reference time: %s" % c["cpm_obj_measured_before_reference_time_share"])
-    print("  CPM objects by origin of the measurement: " + ", ".join("%s %d" % (k, v) for k, v in c["cpm_obj_by_origin"].items()))
+        print(
+            "  note, direction field of the CPM: median error %s rad if read as tenths of a radian, %s deg if read as "
+            "tenths of a degree"
+            % (
+                c["cpm_direction_error_if_tenths_of_radian_median_rad"],
+                c["cpm_direction_error_if_tenths_of_degree_median_deg"],
+            )
+        )
+    print(
+        "  share of CPM objects measured before the reference time: %s"
+        % c["cpm_obj_measured_before_reference_time_share"]
+    )
+    print(
+        "  CPM objects by origin of the measurement: "
+        + ", ".join("%s %d" % (k, v) for k, v in c["cpm_obj_by_origin"].items())
+    )
     total = sum(summary["size_bytes"].values())
     print("  files:               %s (%.1f MB of parquet)" % (out, total / 1e6))
     print("  result:              %s%s" % (summary["result"], "" if not problems else " (" + "; ".join(problems) + ")"))
@@ -2930,7 +3177,10 @@ if __name__ == "__main__":
     sys.exit(main())
 D1_FILE_EOF
     put_file "$RULECHECK" <<'D1_FILE_EOF' || return 1
-"""Check of the AoC generation rule in an exported run: what the senders did, what the receivers got. Uses numpy, pandas and pyarrow only."""
+"""Check of the AoC generation rule in an exported run: what the senders did, what the receivers got. Uses numpy, pandas
+and pyarrow only.
+"""
+
 from __future__ import annotations
 
 import argparse
@@ -2943,23 +3193,25 @@ import numpy as np
 import pandas as pd
 
 Q_DEFAULT = "passenger_car=0.269,heavy_truck=0.118,pedestrian=0.0252,cyclist=0.98,default=0.269"
-H4_TOLERANCE = 0.01                    # the time above the target may be this much lower for the same verdict (one point)
-H4_LOAD_LESS = 0.8                     # the plan: at least 20 % less load
+H4_TOLERANCE = 0.01  # the time above the target may be this much lower for the same verdict (one point)
+H4_LOAD_LESS = 0.8  # the plan: at least 20 % less load
 OBJECT_CHOICES = ("unequipped", "no_station", "all")
-MIN_EXPOSURE = 50                      # ticks (5 s of object time) under which a receiver does not count in the mean over the receivers
-MOVING = ("moving", 0.3, 0.5)          # the position and speed errors of the sender (NED: sigmaX, sigmaV)
-STOPPED = ("stopped", 0.5, 0.05)       # the parked vehicle of the note (sigmaXStopped, sigmaVStopped)
+MIN_EXPOSURE = 50  # ticks (5 s of object time) under which a receiver does not count in the mean over the receivers
+MOVING = ("moving", 0.3, 0.5)  # the position and speed errors of the sender (NED: sigmaX, sigmaV)
+STOPPED = ("stopped", 0.5, 0.05)  # the parked vehicle of the note (sigmaXStopped, sigmaVStopped)
 
 
 def alpha_of_age(age, q, sigma_x, sigma_v, eps=1.5):
     """The reliability curve of the note: 1 - exp(-eps^2 / (2 (sx^2 + sv^2 age^2 + q age^3 / 3)))."""
     age = np.asarray(age, dtype=float)
-    variance = sigma_x ** 2 + sigma_v ** 2 * age ** 2 + q * age ** 3 / 3.0
-    return 1.0 - np.exp(-eps ** 2 / (2.0 * variance))
+    variance = sigma_x**2 + sigma_v**2 * age**2 + q * age**3 / 3.0
+    return 1.0 - np.exp(-(eps**2) / (2.0 * variance))
 
 
 def age_limit(target, q, sigma_x, sigma_v, eps=1.5):
-    """The age at which the curve falls to the target (0 when the target is not met even fresh), by bisection like the service."""
+    """The age at which the curve falls to the target (0 when the target is not met even fresh), by bisection like the
+    service.
+    """
     if alpha_of_age(0.0, q, sigma_x, sigma_v, eps) <= target:
         return 0.0
     lo, hi = 0.0, 1.0
@@ -2999,9 +3251,30 @@ def parse_q(text):
 class Rule:
     """The parameters of the rule, as the service holds them."""
 
-    def __init__(self, target=0.9, eps=1.5, delay=0.1, repeats=1, q=None, sigma_x=0.3, sigma_v=0.5, stopped_speed=0.5, q_stopped=0.001,
-                 sigma_x_stopped=0.5, sigma_v_stopped=0.05, step=0.1, max_period=4.5):
-        self.target, self.eps, self.delay, self.repeats, self.step, self.max_period = target, eps, delay, repeats, step, max_period
+    def __init__(
+        self,
+        target=0.9,
+        eps=1.5,
+        delay=0.1,
+        repeats=1,
+        q=None,
+        sigma_x=0.3,
+        sigma_v=0.5,
+        stopped_speed=0.5,
+        q_stopped=0.001,
+        sigma_x_stopped=0.5,
+        sigma_v_stopped=0.05,
+        step=0.1,
+        max_period=4.5,
+    ):
+        self.target, self.eps, self.delay, self.repeats, self.step, self.max_period = (
+            target,
+            eps,
+            delay,
+            repeats,
+            step,
+            max_period,
+        )
         self.q = q or parse_q(Q_DEFAULT)
         self.moving = (sigma_x, sigma_v)
         self.stopped_speed = stopped_speed
@@ -3024,18 +3297,36 @@ class Rule:
     def table(self):
         rows = []
         for cls, q in self.q.items():
-            rows.append(dict(cls=cls, state="moving", q=q, age_limit=round(age_limit(self.target, q, *self.moving, self.eps), 3),
-                             period=round(self.period_of(cls, self.stopped_speed + 1), 3), sent_at=sent_at(self.period_of(cls, self.stopped_speed + 1), self.step)))
+            rows.append(
+                dict(
+                    cls=cls,
+                    state="moving",
+                    q=q,
+                    age_limit=round(age_limit(self.target, q, *self.moving, self.eps), 3),
+                    period=round(self.period_of(cls, self.stopped_speed + 1), 3),
+                    sent_at=sent_at(self.period_of(cls, self.stopped_speed + 1), self.step),
+                )
+            )
         if self.stopped_speed > 0:
             q, sx, sv = self.stopped
-            rows.append(dict(cls="any", state="stopped", q=q, age_limit=round(age_limit(self.target, q, sx, sv, self.eps), 3),
-                             period=round(self.period_of("any", 0.0), 3), sent_at=sent_at(self.period_of("any", 0.0), self.step)))
+            rows.append(
+                dict(
+                    cls="any",
+                    state="stopped",
+                    q=q,
+                    age_limit=round(age_limit(self.target, q, sx, sv, self.eps), 3),
+                    period=round(self.period_of("any", 0.0), 3),
+                    sent_at=sent_at(self.period_of("any", 0.0), self.step),
+                )
+            )
         return pd.DataFrame(rows)
 
 
 def read_run(folder):
     p = os.path.join(folder, "parquet")
-    tables = {name: pd.read_parquet(os.path.join(p, name + ".parquet")) for name in ("cpm_tx", "cpm_obj", "cpm_rx", "truth")}
+    tables = {
+        name: pd.read_parquet(os.path.join(p, name + ".parquet")) for name in ("cpm_tx", "cpm_obj", "cpm_rx", "truth")
+    }
     nodes_path = os.path.join(p, "nodes.parquet")
     tables["nodes"] = pd.read_parquet(nodes_path) if os.path.isfile(nodes_path) else pd.DataFrame(columns=["node_id"])
     info_path = os.path.join(p, "export_summary.json")
@@ -3052,17 +3343,31 @@ def presence_table(truth, warmup, step=0.1):
 
 
 def senders_table(tx, warmup, t_end, presence=None):
-    """Per sender: the CPM rate, the bytes and the objects; with the presence of the senders, the rates over their time present too."""
+    """Per sender: the CPM rate, the bytes and the objects; with the presence of the senders, the rates over their time
+    present too.
+    """
     t = tx[tx["t_tx"] >= warmup]
     seconds = max(t_end - warmup, 1e-9)
-    t = t.assign(empty=(t["n_objects"] == 0) & (t["has_sensor_info"] == 0) if "has_sensor_info" in t.columns else (t["n_objects"] == 0))
+    t = t.assign(
+        empty=(t["n_objects"] == 0) & (t["has_sensor_info"] == 0)
+        if "has_sensor_info" in t.columns
+        else (t["n_objects"] == 0)
+    )
     g = t.groupby("tx_id")
-    out = pd.DataFrame({"cpms": g.size(), "bytes": g["size_bytes"].sum(), "objects": g["n_objects"].sum(),
-                        "with_objects": g["n_objects"].apply(lambda s: float((s > 0).mean())),
-                        "empty_bytes": t.loc[t["empty"]].groupby("tx_id")["size_bytes"].sum().reindex(g.size().index, fill_value=0)})
+    out = pd.DataFrame(
+        {
+            "cpms": g.size(),
+            "bytes": g["size_bytes"].sum(),
+            "objects": g["n_objects"].sum(),
+            "with_objects": g["n_objects"].apply(lambda s: float((s > 0).mean())),
+            "empty_bytes": t.loc[t["empty"]].groupby("tx_id")["size_bytes"].sum().reindex(g.size().index, fill_value=0),
+        }
+    )
     out["cpm_rate_hz"] = (out["cpms"] / seconds).round(3)
     out["bytes_per_s"] = (out["bytes"] / seconds).round(1)
-    out["bytes_per_s_without_empty"] = ((out["bytes"] - out["empty_bytes"]) / seconds).round(1)       # the CPMs with nothing in them
+    out["bytes_per_s_without_empty"] = ((out["bytes"] - out["empty_bytes"]) / seconds).round(
+        1
+    )  # the CPMs with nothing in them
     out["bytes_per_cpm"] = (out["bytes"] / out["cpms"]).round(1)
     out["objects_per_cpm"] = (out["objects"] / out["cpms"]).round(2)
     out["with_objects"] = out["with_objects"].round(3)
@@ -3078,15 +3383,33 @@ def senders_table(tx, warmup, t_end, presence=None):
 def inclusions_table(obj, rule, warmup, tx=None):
     """Per class and state: the intervals between two inclusions of the same object by the same sender."""
     if tx is not None and "ref_lag" in tx.columns and "ref_lag" not in obj.columns:
-        obj = obj.merge(tx[["station_id", "reference_time_ms", "ref_lag"]].drop_duplicates(["station_id", "reference_time_ms"]),
-                        on=["station_id", "reference_time_ms"], how="left")
-    columns = ["cls", "state", "intervals", "period", "sent_at", "median", "p10", "p90", "at_period", "shorter", "shorter_state_change", "longer",
-               "longer_state_change"]
+        obj = obj.merge(
+            tx[["station_id", "reference_time_ms", "ref_lag"]].drop_duplicates(["station_id", "reference_time_ms"]),
+            on=["station_id", "reference_time_ms"],
+            how="left",
+        )
+    columns = [
+        "cls",
+        "state",
+        "intervals",
+        "period",
+        "sent_at",
+        "median",
+        "p10",
+        "p90",
+        "at_period",
+        "shorter",
+        "shorter_state_change",
+        "longer",
+        "longer_state_change",
+    ]
     o = obj[(obj["t_tx"] >= warmup) & obj["gt_match_id"].notna()].copy()
     o["speed"] = o["speed_cms"].fillna(0).astype(float) / 100.0
-    # the lag of a report: the position of the sender is older than the step (ref_lag), the measurement older still (meas_delta)
+    # the lag of a report: the position of the sender is older than the step (ref_lag), the measurement older still
+    # (meas_delta)
     o["lag"] = (o["ref_lag"].fillna(0).astype(float) if "ref_lag" in o.columns else 0.0) + (
-        o["meas_delta_ms"].fillna(0).clip(lower=0).astype(float) / 1000.0 if "meas_delta_ms" in o.columns else 0.0)
+        o["meas_delta_ms"].fillna(0).clip(lower=0).astype(float) / 1000.0 if "meas_delta_ms" in o.columns else 0.0
+    )
     o = o.sort_values(["tx_id", "gt_match_id", "t_tx"])
     g = o.groupby(["tx_id", "gt_match_id"])
     o["next_t"], o["next_speed"], o["next_lag"] = g["t_tx"].shift(-1), g["speed"].shift(-1), g["lag"].shift(-1)
@@ -3097,7 +3420,10 @@ def inclusions_table(obj, rule, warmup, tx=None):
     o["state"] = [rule.curve(cls, speed)[3] for cls, speed in zip(o["class"], o["speed"])]
     o["state_next"] = [rule.curve(cls, speed)[3] for cls, speed in zip(o["class"], o["next_speed"])]
     # the service sends at the last step at or before (period - lag), with the lag of the report it sends
-    o["expected"] = [sent_at(rule.period_of(cls, speed) - lag, rule.step) for cls, speed, lag in zip(o["class"], o["speed"], o["next_lag"])]
+    o["expected"] = [
+        sent_at(rule.period_of(cls, speed) - lag, rule.step)
+        for cls, speed, lag in zip(o["class"], o["speed"], o["next_lag"])
+    ]
     tol = rule.step / 2 + 1e-6
     rows = []
     for (cls, state), part in o.groupby(["class", "state"], sort=True):
@@ -3107,26 +3433,42 @@ def inclusions_table(obj, rule, warmup, tx=None):
         shorter = part["interval"] < exp - tol
         longer = part["interval"] > exp + tol
         changed = part["state_next"] != part["state"]
-        rows.append(dict(cls=cls, state=state, intervals=int(len(part)), period=round(period_s, 3), sent_at=sent_at(period_s, rule.step),
-                         median=round(float(part["interval"].median()), 3), p10=round(float(part["interval"].quantile(0.1)), 3),
-                         p90=round(float(part["interval"].quantile(0.9)), 3), at_period=round(float(at.mean()), 3), shorter=round(float(shorter.mean()), 3),
-                         shorter_state_change=round(float((shorter & changed).mean()), 3), longer=round(float(longer.mean()), 3),
-                         longer_state_change=round(float((longer & changed).mean()), 3)))
+        rows.append(
+            dict(
+                cls=cls,
+                state=state,
+                intervals=int(len(part)),
+                period=round(period_s, 3),
+                sent_at=sent_at(period_s, rule.step),
+                median=round(float(part["interval"].median()), 3),
+                p10=round(float(part["interval"].quantile(0.1)), 3),
+                p90=round(float(part["interval"].quantile(0.9)), 3),
+                at_period=round(float(at.mean()), 3),
+                shorter=round(float(shorter.mean()), 3),
+                shorter_state_change=round(float((shorter & changed).mean()), 3),
+                longer=round(float(longer.mean()), 3),
+                longer_state_change=round(float((longer & changed).mean()), 3),
+            )
+        )
     return pd.DataFrame(rows, columns=columns)
 
 
 def receivers_table(tables, rule, warmup, t_end, range_m, hold, receivers=None, objects="unequipped"):
     """Per receiver: the share of the time an object within range is known with alpha at or above the target."""
     truth, rx, obj = tables["truth"], tables["cpm_rx"], tables["cpm_obj"]
-    if objects == "unequipped":                                         # the objects without V2X: the ones that sent no CPM
+    if objects == "unequipped":  # the objects without V2X: the ones that sent no CPM
         stations = set(tables["cpm_tx"]["tx_id"].dropna().astype(str))
-    elif objects == "no_station":                                       # the objects that are no node of Artery at all
+    elif objects == "no_station":  # the objects that are no node of Artery at all
         stations = set(tables["nodes"]["node_id"].dropna().astype(str))
     elif objects == "all":
         stations = set()
     else:
         raise ValueError("objects must be one of %s" % ", ".join(OBJECT_CHOICES))
-    reports = rx.merge(obj[["station_id", "reference_time_ms", "gt_match_id", "t_meas", "speed_cms", "class"]], on=["station_id", "reference_time_ms"], how="inner")
+    reports = rx.merge(
+        obj[["station_id", "reference_time_ms", "gt_match_id", "t_meas", "speed_cms", "class"]],
+        on=["station_id", "reference_time_ms"],
+        how="inner",
+    )
     reports = reports[reports["gt_match_id"].notna()]
     columns = ["rx_id", "pairs", "known", "time_above_target", "cbr_mean"]
     if truth.empty or not np.isfinite(t_end) or t_end <= warmup:
@@ -3166,14 +3508,14 @@ def receivers_table(tables, rule, warmup, t_end, range_m, hold, receivers=None, 
             rep = rep.sort_values("t_rx")
             t_rx = rep["t_rx"].to_numpy(dtype=float)
             t_meas_raw = rep["t_meas"].to_numpy(dtype=float)
-            freshest = np.zeros(len(rep), dtype=int)                                # the index of the freshest report received so far
+            freshest = np.zeros(len(rep), dtype=int)  # the index of the freshest report received so far
             best = 0
             for i in range(len(rep)):
                 if t_meas_raw[i] >= t_meas_raw[best]:
                     best = i
                 freshest[i] = best
             t_meas = t_meas_raw[freshest]
-            speed = (rep["speed_cms"].fillna(0).to_numpy(dtype=float) / 100.0)[freshest]     # the speed of that report
+            speed = (rep["speed_cms"].fillna(0).to_numpy(dtype=float) / 100.0)[freshest]  # the speed of that report
             idx = np.searchsorted(t_rx, ticks, side="right") - 1
             have = idx >= 0
             safe = np.clip(idx, 0, None)
@@ -3181,51 +3523,76 @@ def receivers_table(tables, rule, warmup, t_end, range_m, hold, receivers=None, 
             fresh = have & (age <= hold)
             age0 = np.where(fresh, age, 0.0)
             alpha = rule.alpha(age0, cls_of.get(o, "unknown"), moving_speed)
-            if rule.stopped_speed > 0:                                              # a stopped report takes the parked curve
+            if rule.stopped_speed > 0:  # a stopped report takes the parked curve
                 q, sx, sv = rule.stopped
                 alpha = np.where(speed[safe] < rule.stopped_speed, alpha_of_age(age0, q, sx, sv, rule.eps), alpha)
             alpha = np.where(fresh, alpha, 0.0)
             known += int((in_range[:, j] & fresh).sum())
             above += int((in_range[:, j] & (alpha >= rule.target)).sum())
-        rows.append(dict(rx_id=r, pairs=pairs, known=round(known / pairs, 4) if pairs else np.nan, time_above_target=round(above / pairs, 4) if pairs else np.nan,
-                         cbr_mean=round(float(cbr.get(r, np.nan)), 4)))
+        rows.append(
+            dict(
+                rx_id=r,
+                pairs=pairs,
+                known=round(known / pairs, 4) if pairs else np.nan,
+                time_above_target=round(above / pairs, 4) if pairs else np.nan,
+                cbr_mean=round(float(cbr.get(r, np.nan)), 4),
+            )
+        )
     return pd.DataFrame(rows, columns=columns)
 
 
 def analyse(folder, rule, warmup, range_m, hold, receivers=None, objects="unequipped"):
     tables = read_run(folder)
     t_end = float(tables["info"].get("t_last_s") or tables["truth"]["t"].max())
-    out = dict(senders=senders_table(tables["cpm_tx"], warmup, t_end, presence_table(tables["truth"], warmup)),
-               inclusions=inclusions_table(tables["cpm_obj"], rule, warmup, tables["cpm_tx"]),
-               receivers=receivers_table(tables, rule, warmup, t_end, range_m, hold, receivers, objects))
+    out = dict(
+        senders=senders_table(tables["cpm_tx"], warmup, t_end, presence_table(tables["truth"], warmup)),
+        inclusions=inclusions_table(tables["cpm_obj"], rule, warmup, tables["cpm_tx"]),
+        receivers=receivers_table(tables, rule, warmup, t_end, range_m, hold, receivers, objects),
+    )
     s, r = out["senders"], out["receivers"]
-    present = round(float(s["present_s"].sum()), 1) if "present_s" in s and len(s) and np.isfinite(s["present_s"]).any() else np.nan
-    exposed = r[r["pairs"] >= MIN_EXPOSURE]                               # the receivers with enough object time for a share
+    present = (
+        round(float(s["present_s"].sum()), 1)
+        if "present_s" in s and len(s) and np.isfinite(s["present_s"]).any()
+        else np.nan
+    )
+    exposed = r[r["pairs"] >= MIN_EXPOSURE]  # the receivers with enough object time for a share
     pairs = float(r["pairs"].sum()) if len(r) else 0.0
-    out["summary"] = dict(folder=folder, label=str(tables["info"].get("variables") or tables["info"].get("iteration_vars") or ""),
-                          variables=dict(tables["info"].get("variables") or {}), seconds=round(t_end - warmup, 1),
-                          senders=int(len(s)), cpm_rate_hz=round(float(s["cpm_rate_hz"].mean()), 3) if len(s) else np.nan,
-                          bytes_per_s=round(float(s["bytes_per_s"].sum()), 1) if len(s) else np.nan,
-                          bytes_per_s_without_empty=round(float(s["bytes_per_s_without_empty"].sum()), 1) if len(s) else np.nan,
-                          objects_per_cpm=round(float(s["objects"].sum() / max(s["cpms"].sum(), 1)), 2) if len(s) else np.nan,
-                          # the rates over the time the senders were present (a sender-second), when truth gives it
-                          present_s=present, cpm_rate_hz_present=round(float(s["cpms"].sum() / present), 3) if present > 0 else np.nan,
-                          bytes_per_sender_s=round(float((s["bytes"] - s["empty_bytes"]).sum() / present), 1) if present > 0 else np.nan,
-                          cbr_mean=round(float(r["cbr_mean"].mean()), 4) if len(r) else np.nan,
-                          pairs=int(pairs), receivers=int(len(r)), receivers_exposed=int(len(exposed)),
-                          time_above_target=round(float((r["time_above_target"] * r["pairs"]).sum() / pairs), 4) if pairs else np.nan,     # pooled over the pairs
-                          known=round(float((r["known"] * r["pairs"]).sum() / pairs), 4) if pairs else np.nan,
-                          # the mean over the receivers with enough object time
-                          time_above_target_receivers=round(float(exposed["time_above_target"].mean()), 4) if len(exposed) else np.nan)
+    out["summary"] = dict(
+        folder=folder,
+        label=str(tables["info"].get("variables") or tables["info"].get("iteration_vars") or ""),
+        variables=dict(tables["info"].get("variables") or {}),
+        seconds=round(t_end - warmup, 1),
+        senders=int(len(s)),
+        cpm_rate_hz=round(float(s["cpm_rate_hz"].mean()), 3) if len(s) else np.nan,
+        bytes_per_s=round(float(s["bytes_per_s"].sum()), 1) if len(s) else np.nan,
+        bytes_per_s_without_empty=round(float(s["bytes_per_s_without_empty"].sum()), 1) if len(s) else np.nan,
+        objects_per_cpm=round(float(s["objects"].sum() / max(s["cpms"].sum(), 1)), 2) if len(s) else np.nan,
+        # the rates over the time the senders were present (a sender-second), when truth gives it
+        present_s=present,
+        cpm_rate_hz_present=round(float(s["cpms"].sum() / present), 3) if present > 0 else np.nan,
+        bytes_per_sender_s=round(float((s["bytes"] - s["empty_bytes"]).sum() / present), 1) if present > 0 else np.nan,
+        cbr_mean=round(float(r["cbr_mean"].mean()), 4) if len(r) else np.nan,
+        pairs=int(pairs),
+        receivers=int(len(r)),
+        receivers_exposed=int(len(exposed)),
+        time_above_target=round(float((r["time_above_target"] * r["pairs"]).sum() / pairs), 4)
+        if pairs
+        else np.nan,  # pooled over the pairs
+        known=round(float((r["known"] * r["pairs"]).sum() / pairs), 4) if pairs else np.nan,
+        # the mean over the receivers with enough object time
+        time_above_target_receivers=round(float(exposed["time_above_target"].mean()), 4) if len(exposed) else np.nan,
+    )
     return out
 
 
 def h4_verdict(load_ratio, time_diff):
-    """H4 on one pair: PASS when the rule has at least 20 % less load for the same time above the target (within one point), or
-    more time above the target (by more than one point) at a load not higher (within one percent); n/a without the numbers."""
+    """H4 on one pair: PASS when the rule has at least 20 % less load for the same time above the target (within one
+    point), or more time above the target (by more than one point) at a load not higher (within one percent); n/a
+    without the numbers.
+    """
     if not (np.isfinite(load_ratio) and np.isfinite(time_diff)):
         return "n/a"
-    eps = 1e-9                                                   # a difference of exactly one point, computed in floating point, is one point
+    eps = 1e-9  # a difference of exactly one point, computed in floating point, is one point
     less_load = load_ratio <= H4_LOAD_LESS + eps and time_diff >= -H4_TOLERANCE - eps
     more_time = time_diff > H4_TOLERANCE + eps and load_ratio <= 1 + H4_TOLERANCE + eps
     return "PASS" if (less_load or more_time) else "FAIL"
@@ -3234,8 +3601,10 @@ def h4_verdict(load_ratio, time_diff):
 def format_report(result, against=None, rule=None):
     lines = []
     if rule is not None:
-        lines.append("the rule: target %.2f, tolerance %.2f m, delay %.2f s, n = %d, step %.1f s, period at most %.1f s" % (
-            rule.target, rule.eps, rule.delay, rule.repeats, rule.step, rule.max_period))
+        lines.append(
+            "the rule: target %.2f, tolerance %.2f m, delay %.2f s, n = %d, step %.1f s, period at most %.1f s"
+            % (rule.target, rule.eps, rule.delay, rule.repeats, rule.step, rule.max_period)
+        )
         lines.append(rule.table().to_string(index=False))
         lines.append("")
     for name, res in (("run", result), ("against", against)):
@@ -3243,27 +3612,67 @@ def format_report(result, against=None, rule=None):
             continue
         s = res["summary"]
         lines.append("%s: %s (%s), %.0f s after the warm-up" % (name, s["folder"], s["label"], s["seconds"]))
-        lines.append("  senders %d, CPM rate %.3f Hz per sender, %.0f bytes/s in all (%.0f without the empty CPMs), %.2f objects per CPM; CBR %.4f" % (
-            s["senders"], s["cpm_rate_hz"], s["bytes_per_s"], s["bytes_per_s_without_empty"], s["objects_per_cpm"], s["cbr_mean"]))
+        lines.append(
+            "  senders %d, CPM rate %.3f Hz per sender, %.0f bytes/s in all (%.0f without the empty CPMs), %.2f "
+            "objects per CPM; CBR %.4f"
+            % (
+                s["senders"],
+                s["cpm_rate_hz"],
+                s["bytes_per_s"],
+                s["bytes_per_s_without_empty"],
+                s["objects_per_cpm"],
+                s["cbr_mean"],
+            )
+        )
         if np.isfinite(s.get("present_s", np.nan)):
-            lines.append("  over the time the senders were present (%.0f sender-seconds): CPM rate %.3f Hz, %.1f bytes/s per sender without the empty CPMs" % (
-                s["present_s"], s["cpm_rate_hz_present"], s["bytes_per_sender_s"]))
-        lines.append("  receivers %d (%d with %d ticks of object time or more): time above target %.4f pooled over the %d object ticks "
-                     "(%.4f on average over the exposed receivers), known %.4f" % (
-                         s["receivers"], s["receivers_exposed"], MIN_EXPOSURE, s["time_above_target"], s["pairs"], s["time_above_target_receivers"], s["known"]))
+            lines.append(
+                "  over the time the senders were present (%.0f sender-seconds): CPM rate %.3f Hz, %.1f bytes/s per "
+                "sender without the empty CPMs" % (s["present_s"], s["cpm_rate_hz_present"], s["bytes_per_sender_s"])
+            )
+        lines.append(
+            "  receivers %d (%d with %d ticks of object time or more): time above target %.4f pooled over the %d "
+            "object ticks "
+            "(%.4f on average over the exposed receivers), known %.4f"
+            % (
+                s["receivers"],
+                s["receivers_exposed"],
+                MIN_EXPOSURE,
+                s["time_above_target"],
+                s["pairs"],
+                s["time_above_target_receivers"],
+                s["known"],
+            )
+        )
         lines.append("  inclusions per class and state:")
         lines.append("    " + res["inclusions"].to_string(index=False).replace("\n", "\n    "))
     if against is not None:
         a, b = result["summary"], against["summary"]
         ratio = lambda k: (a[k] / b[k]) if (b[k] and np.isfinite(b[k]) and np.isfinite(a[k])) else np.nan
         lines.append("")
-        lines.append("run against the other: bytes/s %.3f (%.3f without the empty CPMs), CPM rate %.3f, CBR %.3f, time above target %.3f, known %.3f" % (
-            ratio("bytes_per_s"), ratio("bytes_per_s_without_empty"), ratio("cpm_rate_hz"), ratio("cbr_mean"), ratio("time_above_target"), ratio("known")))
-        for load, name in (("cbr_mean", "the channel busy ratio, the load of the plan"), ("bytes_per_s_without_empty", "the CPM bytes without the empty CPMs")):
+        lines.append(
+            "run against the other: bytes/s %.3f (%.3f without the empty CPMs), CPM rate %.3f, CBR %.3f, time above "
+            "target %.3f, known %.3f"
+            % (
+                ratio("bytes_per_s"),
+                ratio("bytes_per_s_without_empty"),
+                ratio("cpm_rate_hz"),
+                ratio("cbr_mean"),
+                ratio("time_above_target"),
+                ratio("known"),
+            )
+        )
+        for load, name in (
+            ("cbr_mean", "the channel busy ratio, the load of the plan"),
+            ("bytes_per_s_without_empty", "the CPM bytes without the empty CPMs"),
+        ):
             v = h4_verdict(ratio(load), a["time_above_target"] - b["time_above_target"])
             lines.append("H4 on this run, the load as %s: %s" % (name, "PASS" if v == "PASS" else "not met"))
-        lines.append("(the plan: the target reached with at least 20 %% less load, or more time above the target at equal load; within %.0f point here; "
-                     "the busy ratio here is the mean over the receptions, which leans to the busy moments)" % (100 * H4_TOLERANCE))
+        lines.append(
+            "(the plan: the target reached with at least 20 %% less load, or more time above the target at equal "
+            "load; within %.0f point here; "
+            "the busy ratio here is the mean over the receptions, which leans to the busy moments)"
+            % (100 * H4_TOLERANCE)
+        )
     return "\n".join(lines)
 
 
@@ -3283,19 +3692,48 @@ def main(argv=None):
     ap.add_argument("--sigma-x-stopped", type=float, default=0.5)
     ap.add_argument("--sigma-v-stopped", type=float, default=0.05)
     ap.add_argument("--step", type=float, default=0.1, help="the generation step of the service (minInterval)")
-    ap.add_argument("--max-period", type=float, default=4.5, help="the period of the rule never exceeds this (maxPeriod of the service)")
+    ap.add_argument(
+        "--max-period",
+        type=float,
+        default=4.5,
+        help="the period of the rule never exceeds this (maxPeriod of the service)",
+    )
     ap.add_argument("--warmup", type=float, default=10.0)
     ap.add_argument("--range", type=float, default=200.0, help="the range of the receiver metric, m")
-    ap.add_argument("--hold", type=float, default=5.0, help="a report older than this is forgotten by the receiver metric")
-    ap.add_argument("--objects", choices=list(OBJECT_CHOICES), default="unequipped",
-                    help="the objects of the receiver metric: unequipped (sent no CPM; the default), no_station (not a node of Artery), all")
+    ap.add_argument(
+        "--hold", type=float, default=5.0, help="a report older than this is forgotten by the receiver metric"
+    )
+    ap.add_argument(
+        "--objects",
+        choices=list(OBJECT_CHOICES),
+        default="unequipped",
+        help="the objects of the receiver metric: unequipped (sent no CPM; the default), no_station (not a node of "
+        "Artery), all",
+    )
     ap.add_argument("--out", default=None, help="write the tables (CSV) and the summary (JSON) there")
     args = ap.parse_args(argv)
-    rule = Rule(args.target, args.eps, args.delay, args.repeats, parse_q(args.q), args.sigma_x, args.sigma_v, args.stopped_speed, args.q_stopped,
-                args.sigma_x_stopped, args.sigma_v_stopped, args.step, args.max_period)
+    rule = Rule(
+        args.target,
+        args.eps,
+        args.delay,
+        args.repeats,
+        parse_q(args.q),
+        args.sigma_x,
+        args.sigma_v,
+        args.stopped_speed,
+        args.q_stopped,
+        args.sigma_x_stopped,
+        args.sigma_v_stopped,
+        args.step,
+        args.max_period,
+    )
     try:
         result = analyse(args.run, rule, args.warmup, args.range, args.hold, objects=args.objects)
-        against = analyse(args.against, rule, args.warmup, args.range, args.hold, objects=args.objects) if args.against else None
+        against = (
+            analyse(args.against, rule, args.warmup, args.range, args.hold, objects=args.objects)
+            if args.against
+            else None
+        )
     except FileNotFoundError as exc:
         print("ERROR: %s" % exc)
         return 2
@@ -3318,6 +3756,7 @@ if __name__ == "__main__":
 D1_FILE_EOF
     put_file "$CHECKER" <<'D1_FILE_EOF' || return 1
 """The core grid and the control grid: their cells, the run numbers, and the index of the exported runs."""
+
 from __future__ import annotations
 
 import argparse
@@ -3381,7 +3820,9 @@ class Design:
         return type(self.factors[name][0])(value)
 
     def cell_from_variables(self, variables: dict) -> dict | None:
-        """The cell written by the exporter from the iteration variables of the run (None when one is missing or unknown)."""
+        """The cell written by the exporter from the iteration variables of the run (None when one is missing or
+        unknown).
+        """
         cell = {}
         for name in self.names:
             try:
@@ -3406,18 +3847,33 @@ class Design:
         return pd.DataFrame([dict(run=n, **self.cell_of_run(n)) for n in range(self.n_runs)])
 
     def describe(self) -> str:
-        return " x ".join("%s (%s)" % (name, ", ".join(str(v) for v in levels)) for name, levels in self.factors.items()) + \
-            " x %d seeds: %d runs" % (self.repetitions, self.n_runs)
+        return " x ".join(
+            "%s (%s)" % (name, ", ".join(str(v) for v in levels)) for name, levels in self.factors.items()
+        ) + " x %d seeds: %d runs" % (self.repetitions, self.n_runs)
 
 
 GRID = Design("grid", {"density": DENSITIES, "pen": PENETRATIONS, "msg": MESSAGES}, REPETITIONS, CAL_SEEDS)
-CONTROL = Design("control", {"density": ("low", "high"), "pen": (25, 100), "rule": ("etsi", "etsi_abs", "aoc", "aoc2", "aocdev"), "load": (0, 12, 36)}, 4)
-# the sender-side ablation of E4: the AoC rule with n = 2 once DCC holds the generation interval at 0.25 s or more, on the
+CONTROL = Design(
+    "control",
+    {
+        "density": ("low", "high"),
+        "pen": (25, 100),
+        "rule": ("etsi", "etsi_abs", "aoc", "aoc2", "aocdev"),
+        "load": (0, 12, 36),
+    },
+    4,
+)
+# the sender-side ablation of E4: the AoC rule with n = 2 once DCC holds the generation interval at 0.25 s or more, on
+# the
 # loaded conditions of the control grid (the same seeds give the same traffic, so its runs pair with the control runs)
-CONTROL_ABL = Design("control_abl", {"density": ("low", "high"), "pen": (25, 100), "rule": ("aocdcc",), "load": (12, 36)}, 4)
+CONTROL_ABL = Design(
+    "control_abl", {"density": ("low", "high"), "pen": (25, 100), "rule": ("aocdcc",), "load": (12, 36)}, 4
+)
 # the fixed-period baseline: the mechanics of the AoC rule with a period per state (1 s moving, 4.5 s stopped), on every
 # condition of the control grid, paired with its runs the same way
-CONTROL_FIXED = Design("control_fixed", {"density": ("low", "high"), "pen": (25, 100), "rule": ("fixed",), "load": (0, 12, 36)}, 4)
+CONTROL_FIXED = Design(
+    "control_fixed", {"density": ("low", "high"), "pen": (25, 100), "rule": ("fixed",), "load": (0, 12, 36)}, 4
+)
 DESIGNS = {"grid": GRID, "control": CONTROL, "control_abl": CONTROL_ABL, "control_fixed": CONTROL_FIXED}
 
 
@@ -3437,7 +3893,9 @@ def runs_table(design: Design = GRID) -> pd.DataFrame:
 
 
 def seed_runs(seeds, design: Design = GRID) -> list[int]:
-    """The run numbers of the given seeds in every cell (for example the seeds 0 and 1 of every cell of the core grid: 72 runs)."""
+    """The run numbers of the given seeds in every cell (for example the seeds 0 and 1 of every cell of the core grid:
+    72 runs).
+    """
     return design.seed_runs(seeds)
 
 
@@ -3463,7 +3921,9 @@ def index_runs(root: str | os.PathLike, design: Design = GRID) -> pd.DataFrame:
     N_RUNS, cell_of_run, cell_from_variables = design.n_runs, design.cell_of_run, design.cell_from_variables
     exit_codes, export_codes = {}, {}
     codes_path = os.path.join(root, "exit-codes.txt")
-    if os.path.isfile(codes_path):                       # one line per run of the script: "run simulation_code export_code", the last one counts
+    if os.path.isfile(
+        codes_path
+    ):  # one line per run of the script: "run simulation_code export_code", the last one counts
         with open(codes_path, encoding="utf-8") as fh:
             for line in fh:
                 parts = line.split()
@@ -3479,37 +3939,92 @@ def index_runs(root: str | os.PathLike, design: Design = GRID) -> pd.DataFrame:
         seen.add(number)
         folder = os.path.join(root, name)
         expected = cell_of_run(number) if number < N_RUNS else {}
-        row = dict(run=number, folder=folder, exported=False, **{k: expected.get(k) for k in names + ["seed", "kind"]},
-                   exit_code=exit_codes.get(number), export_code=export_codes.get(number), run_id="", result="", t_last_s=None, steps=None,
-                   receivers=None, rows_observations=None, rows_cpm_rx=None, rows_local=None, objects_true=None, parquet_mb=None, cell_matches=None,
-                   has_variables=None)
+        row = dict(
+            run=number,
+            folder=folder,
+            exported=False,
+            **{k: expected.get(k) for k in names + ["seed", "kind"]},
+            exit_code=exit_codes.get(number),
+            export_code=export_codes.get(number),
+            run_id="",
+            result="",
+            t_last_s=None,
+            steps=None,
+            receivers=None,
+            rows_observations=None,
+            rows_cpm_rx=None,
+            rows_local=None,
+            objects_true=None,
+            parquet_mb=None,
+            cell_matches=None,
+            has_variables=None,
+        )
         summary = os.path.join(folder, "parquet", "export_summary.json")
         if os.path.isfile(summary):
             with open(summary, encoding="utf-8") as fh:
                 info = json.load(fh)
-            row.update(exported=True, run_id=info.get("run_id", ""), result=info.get("result", ""), t_last_s=info.get("t_last_s"),
-                       steps=info.get("steps"), receivers=None if info.get("receivers") is None else len(info["receivers"]),
-                       rows_observations=info.get("rows", {}).get("observations"), rows_cpm_rx=info.get("rows", {}).get("cpm_rx"),
-                       rows_local=info.get("rows", {}).get("local"), objects_true=info.get("objects_true"),
-                       parquet_mb=round(sum(info.get("size_bytes", {}).values()) / 1e6, 1))
+            row.update(
+                exported=True,
+                run_id=info.get("run_id", ""),
+                result=info.get("result", ""),
+                t_last_s=info.get("t_last_s"),
+                steps=info.get("steps"),
+                receivers=None if info.get("receivers") is None else len(info["receivers"]),
+                rows_observations=info.get("rows", {}).get("observations"),
+                rows_cpm_rx=info.get("rows", {}).get("cpm_rx"),
+                rows_local=info.get("rows", {}).get("local"),
+                objects_true=info.get("objects_true"),
+                parquet_mb=round(sum(info.get("size_bytes", {}).values()) / 1e6, 1),
+            )
             cell = cell_from_variables(info.get("variables") or {})
             seed = info.get("seed")
             row["has_variables"] = cell is not None
-            if expected:                                 # a run without the variables of the design is not a run of it
-                row["cell_matches"] = bool(cell is not None and cell == {k: expected[k] for k in names} and seed == expected["seed"])
+            if expected:  # a run without the variables of the design is not a run of it
+                row["cell_matches"] = bool(
+                    cell is not None and cell == {k: expected[k] for k in names} and seed == expected["seed"]
+                )
                 if cell is not None and not row["cell_matches"]:
                     row.update(cell)
                     row["seed"] = seed
         rows.append(row)
     for number in range(N_RUNS):
         if number not in seen:
-            rows.append(dict(run=number, folder="", exported=False, **cell_of_run(number), exit_code=exit_codes.get(number),
-                             export_code=export_codes.get(number), run_id="", result="", t_last_s=None, steps=None, receivers=None,
-                             rows_observations=None, rows_cpm_rx=None, rows_local=None, objects_true=None, parquet_mb=None, cell_matches=None,
-                             has_variables=None))
+            rows.append(
+                dict(
+                    run=number,
+                    folder="",
+                    exported=False,
+                    **cell_of_run(number),
+                    exit_code=exit_codes.get(number),
+                    export_code=export_codes.get(number),
+                    run_id="",
+                    result="",
+                    t_last_s=None,
+                    steps=None,
+                    receivers=None,
+                    rows_observations=None,
+                    rows_cpm_rx=None,
+                    rows_local=None,
+                    objects_true=None,
+                    parquet_mb=None,
+                    cell_matches=None,
+                    has_variables=None,
+                )
+            )
     table = pd.DataFrame(rows).sort_values("run").reset_index(drop=True)
     int_factors = [n for n in names if isinstance(design.factors[n][0], int)]
-    for col in ("exit_code", "export_code", "steps", "receivers", "rows_observations", "rows_cpm_rx", "rows_local", "objects_true", "seed", *int_factors):
+    for col in (
+        "exit_code",
+        "export_code",
+        "steps",
+        "receivers",
+        "rows_observations",
+        "rows_cpm_rx",
+        "rows_local",
+        "objects_true",
+        "seed",
+        *int_factors,
+    ):
         table[col] = table[col].astype("Int64")
     return table
 
@@ -3520,52 +4035,84 @@ def check_grid(table: pd.DataFrame, design: Design = GRID) -> dict:
     N_RUNS, names = design.n_runs, list(design.names)
     in_grid = table["run"] < N_RUNS
     passed = table["exported"] & (table["result"] == "PASS")
-    good = table[in_grid & passed & (table["cell_matches"] == True)]  # noqa: E712
+    good = table[in_grid & passed & table["cell_matches"].eq(True)]
     done = set(good["run"])
     missing = sorted(set(range(N_RUNS)) - done)
-    no_variables = sorted(table.loc[in_grid & table["exported"] & (table["has_variables"] == False), "run"])  # noqa: E712
-    wrong_cell = sorted(table.loc[in_grid & (table["cell_matches"] == False) & (table["has_variables"] == True), "run"])  # noqa: E712
+    no_variables = sorted(table.loc[in_grid & table["exported"] & table["has_variables"].eq(False), "run"])
+    wrong_cell = sorted(table.loc[in_grid & table["cell_matches"].eq(False) & table["has_variables"].eq(True), "run"])
     failed_export = sorted(table.loc[in_grid & table["exported"] & (table["result"] != "PASS"), "run"])
     # a run whose script codes are not 0 and that is not exported with PASS (a run exported again by --check is fine)
     bad_code = (table["exit_code"].fillna(0) != 0) | (table["export_code"].fillna(0) != 0)
     failed_run = sorted(table.loc[in_grid & bad_code & ~passed, "run"])
     stray = sorted(table.loc[~in_grid, "run"])
     eval_seeds, cal_seeds = design.eval_seeds, design.cal_seeds
-    per_cell = (good.groupby(names).agg(evaluation=("seed", lambda s: int(sum(1 for v in s if v in eval_seeds))),
-                                        calibration=("seed", lambda s: int(sum(1 for v in s if v in cal_seeds))))
-                .reindex(pd.MultiIndex.from_product([design.factors[n] for n in names], names=names), fill_value=0)
-                .reset_index())
-    return dict(done=len(done), missing=missing, wrong_cell=wrong_cell, no_variables=no_variables, failed_export=failed_export,
-                failed_run=failed_run, stray=stray, per_cell=per_cell, complete=not missing and not wrong_cell and not no_variables)
+    per_cell = (
+        good.groupby(names)
+        .agg(
+            evaluation=("seed", lambda s: int(sum(1 for v in s if v in eval_seeds))),
+            calibration=("seed", lambda s: int(sum(1 for v in s if v in cal_seeds))),
+        )
+        .reindex(pd.MultiIndex.from_product([design.factors[n] for n in names], names=names), fill_value=0)
+        .reset_index()
+    )
+    return dict(
+        done=len(done),
+        missing=missing,
+        wrong_cell=wrong_cell,
+        no_variables=no_variables,
+        failed_export=failed_export,
+        failed_run=failed_run,
+        stray=stray,
+        per_cell=per_cell,
+        complete=not missing and not wrong_cell and not no_variables,
+    )
 
 
 def format_check(c: dict, design: Design = GRID) -> str:
     names = list(design.names)
-    lines = ["runs done: %d of %d (%d evaluation, %d calibration)" % (
-        c["done"], design.n_runs, int(c["per_cell"]["evaluation"].sum()), int(c["per_cell"]["calibration"].sum()))]
+    lines = [
+        "runs done: %d of %d (%d evaluation, %d calibration)"
+        % (c["done"], design.n_runs, int(c["per_cell"]["evaluation"].sum()), int(c["per_cell"]["calibration"].sum()))
+    ]
     per_cell = c["per_cell"]
     full = (per_cell["evaluation"] >= len(design.eval_seeds)) & (per_cell["calibration"] >= len(design.cal_seeds))
     started = (per_cell["evaluation"] + per_cell["calibration"]) > 0
     lines.append("cells complete: %d of %d, started: %d" % (int(full.sum()), len(per_cell), int(started.sum())))
     short = per_cell[started & ~full]
     if len(short):
-        lines.append("cells started and not complete (evaluation+calibration runs): " + "; ".join(
-            "/".join(str(getattr(r, n)) for n in names) + " %d+%d" % (r.evaluation, r.calibration) for r in short.itertuples()))
+        lines.append(
+            "cells started and not complete (evaluation+calibration runs): "
+            + "; ".join(
+                "/".join(str(getattr(r, n)) for n in names) + " %d+%d" % (r.evaluation, r.calibration)
+                for r in short.itertuples()
+            )
+        )
     if c["failed_run"]:
         lines.append("runs that ended with an error: " + compact(c["failed_run"]))
     if c["failed_export"]:
         lines.append("runs whose export did not pass: " + compact(c["failed_export"]))
     if c["wrong_cell"]:
-        lines.append("runs whose variables are not those of their run number (the order of the runs is not the one assumed): " + compact(c["wrong_cell"]))
+        lines.append(
+            "runs whose variables are not those of their run number (the order of the runs is not the one assumed): "
+            + compact(c["wrong_cell"])
+        )
     if c["no_variables"]:
-        lines.append("runs exported without the variables of the design (%s; not runs of the configuration %s?): %s" % (
-            ", ".join(names), design.config, compact(c["no_variables"])))
+        lines.append(
+            "runs exported without the variables of the design (%s; not runs of the configuration %s?): %s"
+            % (", ".join(names), design.config, compact(c["no_variables"]))
+        )
     if c["stray"]:
         lines.append("run folders with a number outside the grid (ignored): " + compact(c["stray"]))
     if c["missing"]:
         lines.append("missing: %d run(s): %s" % (len(c["missing"]), compact(c["missing"])))
-        option = "" if design.config == "grid" else " --%s" % design.config.replace("_", "-")     # --control, --control-abl
-        lines.append("to run them: bash d1_grid.sh%s --runs " % option + compact(c["missing"]) + "   (or bash d1_grid.sh%s alone: it runs what is missing)" % option)
+        option = (
+            "" if design.config == "grid" else " --%s" % design.config.replace("_", "-")
+        )  # --control, --control-abl
+        lines.append(
+            "to run them: bash d1_grid.sh%s --runs " % option
+            + compact(c["missing"])
+            + "   (or bash d1_grid.sh%s alone: it runs what is missing)" % option
+        )
     lines.append("grid: %s" % ("complete" if c["complete"] else "incomplete"))
     return "\n".join(lines)
 
@@ -3585,9 +4132,16 @@ def compact(numbers: list) -> str:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Index and check the exported runs of the core grid (task D1) or of the control grid (task E2).")
+    ap = argparse.ArgumentParser(
+        description="Index and check the exported runs of the core grid (task D1) or of the control grid (task E2)."
+    )
     ap.add_argument("root", help="the results folder of the grid (holds the run folders aoc-<config>-<n>)")
-    ap.add_argument("--design", choices=sorted(DESIGNS), default="grid", help="the design: grid (default), control, control_abl or control_fixed")
+    ap.add_argument(
+        "--design",
+        choices=sorted(DESIGNS),
+        default="grid",
+        help="the design: grid (default), control, control_abl or control_fixed",
+    )
     ap.add_argument("--out", default=None, help="write the index (one row per run) to this CSV file")
     ap.add_argument("--missing", default=None, help="write the missing run numbers, one per line, to this file")
     ap.add_argument("--list", action="store_true", help="print the table of the runs (run number, cell, seed) and stop")

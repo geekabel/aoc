@@ -1,4 +1,5 @@
 """The shell scripts of artery-ext/scripts hold copies of source files. This test fails when a copy is out of date."""
+
 import importlib.util
 import pathlib
 import shutil

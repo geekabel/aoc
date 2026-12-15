@@ -1,19 +1,22 @@
 """The columns of the observations table, as a Markdown document (``make schema``)."""
+
 from .export import EXPORT_VERSION, OBS_COLUMNS
 
-N_PLAN = 27          # the first 27 columns are the ones listed in the Plan
+N_PLAN = 27  # the first 27 columns are the ones listed in the Plan
 
 
 def markdown():
     lines = [
         "# The observations table",
         "",
-        "<!-- Written by `python -m aoc.io.schema`. Do not edit by hand: change OBS_COLUMNS in src/aoc/io/export.py. -->",
+        "<!-- Written by `python -m aoc.io.schema`. Do not edit by hand: change OBS_COLUMNS in src/aoc/io/export.py. "
+        "-->",
         "",
         "One row of `observations.parquet` is one object that one vehicle gets at one time, either from its",
         f"own sensors or from a received CPM. Exporter version {EXPORT_VERSION}.",
         "",
-        f"The first {N_PLAN} columns are the ones of the Plan, in the same order. The other {len(OBS_COLUMNS) - N_PLAN}",
+        f"The first {N_PLAN} columns are the ones of the Plan, in the same order. "
+        f"The other {len(OBS_COLUMNS) - N_PLAN}",
         "were added during task A8.",
         "",
         "| No. | Column | Type | Meaning |",

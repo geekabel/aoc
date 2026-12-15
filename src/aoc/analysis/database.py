@@ -1,4 +1,7 @@
-"""The results database of the core grid: the replay tables aggregated per cell, with confidence intervals and the hypothesis tests."""
+"""The results database of the core grid: the replay tables aggregated per cell, with confidence intervals and the
+hypothesis tests.
+"""
+
 from __future__ import annotations
 
 import argparse
@@ -13,14 +16,46 @@ from aoc.analysis import grid
 from aoc.analysis.metrics import WAYS
 
 CELL = ["density", "pen", "msg"]
-METRICS = ["calibration_error", "brier", "coverage", "sharpness", "awareness_ratio", "rmse", "stale_rate", "ghost_rate", "time_to_confident",
-           "confident_share", "wrong_groups", "cbr_mean", "pdr_mean", "age_median", "age_p95", "fused_objects"]
-FACTS = ["pen_share", "cars_mean", "background_eligible", "rate_median_hz", "cbr_p95", "delay_median_ms", "cpm_rx_after_warmup"]
-H1_GAIN = 0.30                                   # the plan: the calibration error of B3 at least 30 % below B0 and B1 where objects get old
-H1_FRESH = 0.05                                  # a cell where B0's calibration error stays under this is a cell where every object is fresh
-H3_RATIO = 0.5                                   # the plan: the stale-confidence rate of B3 halved against B0 ...
-H3_AWARENESS = 0.02                              # ... with the awareness within 2 points
-EVENT_COLUMNS = ["v2x_gap_mean", "v2x_gap_min", "v2x_gap_end", "own_gap_end", "own_gap_min", "cpm_rows_in_gap", "groups_max"]
+METRICS = [
+    "calibration_error",
+    "brier",
+    "coverage",
+    "sharpness",
+    "awareness_ratio",
+    "rmse",
+    "stale_rate",
+    "ghost_rate",
+    "time_to_confident",
+    "confident_share",
+    "wrong_groups",
+    "cbr_mean",
+    "pdr_mean",
+    "age_median",
+    "age_p95",
+    "fused_objects",
+]
+FACTS = [
+    "pen_share",
+    "cars_mean",
+    "background_eligible",
+    "rate_median_hz",
+    "cbr_p95",
+    "delay_median_ms",
+    "cpm_rx_after_warmup",
+]
+H1_GAIN = 0.30  # the plan: the calibration error of B3 at least 30 % below B0 and B1 where objects get old
+H1_FRESH = 0.05  # a cell where B0's calibration error stays under this is a cell where every object is fresh
+H3_RATIO = 0.5  # the plan: the stale-confidence rate of B3 halved against B0 ...
+H3_AWARENESS = 0.02  # ... with the awareness within 2 points
+EVENT_COLUMNS = [
+    "v2x_gap_mean",
+    "v2x_gap_min",
+    "v2x_gap_end",
+    "own_gap_end",
+    "own_gap_min",
+    "cpm_rows_in_gap",
+    "groups_max",
+]
 
 
 def mean_ci(values, level: float = 0.95) -> tuple[float, float, float, int]:
@@ -39,8 +74,12 @@ def mean_ci(values, level: float = 0.95) -> tuple[float, float, float, int]:
 
 def _order(table: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
     """Sorts a table by the order of the grid (density, penetration, message configuration, way, hold)."""
-    ranks = {"density": {d: i for i, d in enumerate(grid.DENSITIES)}, "pen": {p: i for i, p in enumerate(grid.PENETRATIONS)},
-             "msg": {m: i for i, m in enumerate(grid.MESSAGES)}, "way": {w: i for i, w in enumerate(WAYS)}}
+    ranks = {
+        "density": {d: i for i, d in enumerate(grid.DENSITIES)},
+        "pen": {p: i for i, p in enumerate(grid.PENETRATIONS)},
+        "msg": {m: i for i, m in enumerate(grid.MESSAGES)},
+        "way": {w: i for i, w in enumerate(WAYS)},
+    }
     key = [table[k].map(ranks[k]).fillna(99) if k in ranks else table[k] for k in keys if k in table.columns]
     if not key:
         return table
@@ -88,11 +127,23 @@ def aggregate(table: pd.DataFrame, keys: list[str], columns: list[str]) -> pd.Da
     return _order(pd.DataFrame(rows, columns=keys + ["runs"] + columns if not rows else None), keys)
 
 
-def paired_gain(table: pd.DataFrame, keys: list[str], metric: str, way: str, against: str, relative: bool = True) -> pd.DataFrame:
-    """Per group, the gain of ``way`` on ``metric`` against another way, paired by run (relative: 1 - way / against; else against - way), with its mean, confidence
-    interval, share of runs not worse and lowest value.
+def paired_gain(
+    table: pd.DataFrame, keys: list[str], metric: str, way: str, against: str, relative: bool = True
+) -> pd.DataFrame:
+    """Per group, the gain of ``way`` on ``metric`` against another way, paired by run (relative: 1 - way / against;
+    else against - way), with its mean, confidence interval, share of runs not worse and lowest value.
     """
-    columns = keys + ["against", "runs", "gain", "gain_lo", "gain_hi", "gain_min", "not_worse_share", "way_mean", "against_mean"]
+    columns = keys + [
+        "against",
+        "runs",
+        "gain",
+        "gain_lo",
+        "gain_hi",
+        "gain_min",
+        "not_worse_share",
+        "way_mean",
+        "against_mean",
+    ]
     if way not in set(table["way"]) or against not in set(table["way"]):
         return pd.DataFrame(columns=columns)
     pivot = table.pivot(index=keys + ["run"], columns="way", values=metric)
@@ -105,10 +156,17 @@ def paired_gain(table: pd.DataFrame, keys: list[str], metric: str, way: str, aga
         gain = 1.0 - a[ok] / b[ok] if relative else b[ok] - a[ok]
         m, lo, hi, n = mean_ci(gain)
         row = dict(zip(keys, values if isinstance(values, tuple) else (values,)))
-        row.update(against=against, runs=int(ok.sum()), gain=round(m, 4), gain_lo=round(lo, 4) if np.isfinite(lo) else np.nan,
-                   gain_hi=round(hi, 4) if np.isfinite(hi) else np.nan, gain_min=round(float(gain.min()), 4) if ok.any() else np.nan,
-                   not_worse_share=round(float(np.mean(a[ok] <= b[ok])), 4) if ok.any() else np.nan,
-                   way_mean=round(float(a[ok].mean()), 5) if ok.any() else np.nan, against_mean=round(float(b[ok].mean()), 5) if ok.any() else np.nan)
+        row.update(
+            against=against,
+            runs=int(ok.sum()),
+            gain=round(m, 4),
+            gain_lo=round(lo, 4) if np.isfinite(lo) else np.nan,
+            gain_hi=round(hi, 4) if np.isfinite(hi) else np.nan,
+            gain_min=round(float(gain.min()), 4) if ok.any() else np.nan,
+            not_worse_share=round(float(np.mean(a[ok] <= b[ok])), 4) if ok.any() else np.nan,
+            way_mean=round(float(a[ok].mean()), 5) if ok.any() else np.nan,
+            against_mean=round(float(b[ok].mean()), 5) if ok.any() else np.nan,
+        )
         rows.append(row)
     return _order(pd.DataFrame(rows, columns=columns), keys)
 
@@ -123,13 +181,23 @@ def _h1_verdict(table: pd.DataFrame) -> pd.DataFrame:
     """The verdict of H1 per row: in a cell where objects get old (B0's calibration error at least H1_FRESH, ``regime``
     aged), the lower end of the gain at least H1_GAIN against B0 and B1; in a cell where every object is fresh, B3 not
     worse than B0 in every run. The second rule is also given on its own against B0 (``not_worse``)."""
-    keys = table.columns[:table.columns.get_loc("against")].tolist()
+    keys = table.columns[: table.columns.get_loc("against")].tolist()
     b0 = table[table["against"] == "B0"][keys + ["against_mean"]].rename(columns={"against_mean": "b0_error"})
     table = table.merge(b0, on=keys, how="left")
-    table["regime"] = np.where(table["b0_error"].isna(), "n/a", np.where(table["b0_error"] >= H1_FRESH, "aged", "fresh"))
-    gain_ok = pd.Series(np.where(table["gain_lo"].isna(), None, table["gain_lo"] >= H1_GAIN), index=table.index, dtype=object)
-    worse_ok = pd.Series(np.where(table["not_worse_share"].isna(), None, table["not_worse_share"] >= 1.0), index=table.index, dtype=object)
-    table["verdict"] = _verdict(np.where(table["regime"] == "fresh", worse_ok, gain_ok), table["against"].isin(["B0", "B1"]))
+    table["regime"] = np.where(
+        table["b0_error"].isna(), "n/a", np.where(table["b0_error"] >= H1_FRESH, "aged", "fresh")
+    )
+    gain_ok = pd.Series(
+        np.where(table["gain_lo"].isna(), None, table["gain_lo"] >= H1_GAIN), index=table.index, dtype=object
+    )
+    worse_ok = pd.Series(
+        np.where(table["not_worse_share"].isna(), None, table["not_worse_share"] >= 1.0),
+        index=table.index,
+        dtype=object,
+    )
+    table["verdict"] = _verdict(
+        np.where(table["regime"] == "fresh", worse_ok, gain_ok), table["against"].isin(["B0", "B1"])
+    )
     table["not_worse"] = _verdict(worse_ok, table["against"] == "B0")
     return table
 
@@ -162,19 +230,57 @@ def h3_tables(runs: pd.DataFrame, hold: float = 5.0) -> tuple[pd.DataFrame, pd.D
 def _h3_rows(base: pd.DataFrame, keys: list[str], against: str) -> pd.DataFrame:
     """H3 against one way: the difference of the stale-confidence rate (the other minus B3) with its interval, the ratio
     of the means, the paired difference of the awareness (B3 minus the other) with its interval and its lowest value;
-    the verdict against B0: B3 under B0 in every run, the ratio at most H3_RATIO and the awareness within H3_AWARENESS."""
+    the verdict against B0: B3 under B0 in every run, the ratio at most H3_RATIO and the awareness within
+    H3_AWARENESS.
+    """
     stale = paired_gain(base, keys, "stale_rate", "B3", against, relative=False)
     if not len(stale):
-        return pd.DataFrame(columns=stale.columns.tolist()[:-2] + ["ratio", "way_mean", "against_mean", "awareness_diff", "awareness_diff_lo",
-                                                                   "awareness_diff_hi", "awareness_diff_min", "verdict"])
-    aware = paired_gain(base, keys, "awareness_ratio", against, "B3", relative=False)      # B3 minus the other, paired by run
-    aware = aware.rename(columns={"gain": "awareness_diff", "gain_lo": "awareness_diff_lo", "gain_hi": "awareness_diff_hi", "gain_min": "awareness_diff_min"})
-    table = stale.merge(aware[keys + ["awareness_diff", "awareness_diff_lo", "awareness_diff_hi", "awareness_diff_min"]], on=keys, how="left")
-    table.insert(table.columns.get_loc("gain_min") + 1, "ratio", (table["way_mean"] / table["against_mean"].replace(0, np.nan)).round(4))
+        return pd.DataFrame(
+            columns=stale.columns.tolist()[:-2]
+            + [
+                "ratio",
+                "way_mean",
+                "against_mean",
+                "awareness_diff",
+                "awareness_diff_lo",
+                "awareness_diff_hi",
+                "awareness_diff_min",
+                "verdict",
+            ]
+        )
+    aware = paired_gain(
+        base, keys, "awareness_ratio", against, "B3", relative=False
+    )  # B3 minus the other, paired by run
+    aware = aware.rename(
+        columns={
+            "gain": "awareness_diff",
+            "gain_lo": "awareness_diff_lo",
+            "gain_hi": "awareness_diff_hi",
+            "gain_min": "awareness_diff_min",
+        }
+    )
+    table = stale.merge(
+        aware[keys + ["awareness_diff", "awareness_diff_lo", "awareness_diff_hi", "awareness_diff_min"]],
+        on=keys,
+        how="left",
+    )
+    table.insert(
+        table.columns.get_loc("gain_min") + 1,
+        "ratio",
+        (table["way_mean"] / table["against_mean"].replace(0, np.nan)).round(4),
+    )
     tested = table["against"] == "B0"
-    passed = pd.Series(np.where(table["not_worse_share"].isna(), None,
-                                (table["not_worse_share"] >= 1.0) & (table["ratio"] <= H3_RATIO) & (table["awareness_diff"] >= -H3_AWARENESS)),
-                       index=table.index, dtype=object)
+    passed = pd.Series(
+        np.where(
+            table["not_worse_share"].isna(),
+            None,
+            (table["not_worse_share"] >= 1.0)
+            & (table["ratio"] <= H3_RATIO)
+            & (table["awareness_diff"] >= -H3_AWARENESS),
+        ),
+        index=table.index,
+        dtype=object,
+    )
     table["verdict"] = _verdict(passed, tested)
     return table
 
@@ -183,12 +289,36 @@ def reliability(diagram: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
     """The reliability diagram summed over the evaluation runs, per the keys (hold and way, plus a factor if wanted)."""
     b = diagram[diagram["kind"] == "evaluation"].copy()
     if not len(b):
-        return pd.DataFrame(columns=keys + ["bin", "low", "high", "count", "runs", "belief_mean", "share_there", "plausibility_mean", "share_of_objects"])
+        return pd.DataFrame(
+            columns=keys
+            + [
+                "bin",
+                "low",
+                "high",
+                "count",
+                "runs",
+                "belief_mean",
+                "share_there",
+                "plausibility_mean",
+                "share_of_objects",
+            ]
+        )
     b["sum_belief"] = b["belief_mean"].fillna(0.0) * b["count"]
     b["sum_there"] = b["share_there"].fillna(0.0) * b["count"]
     b["sum_pl"] = b["plausibility_mean"].fillna(0.0) * b["count"]
-    g = b.groupby(keys + ["bin"], sort=False).agg(low=("low", "first"), high=("high", "first"), count=("count", "sum"), sum_belief=("sum_belief", "sum"),
-                                                  sum_there=("sum_there", "sum"), sum_pl=("sum_pl", "sum"), runs=("run", "nunique")).reset_index()
+    g = (
+        b.groupby(keys + ["bin"], sort=False)
+        .agg(
+            low=("low", "first"),
+            high=("high", "first"),
+            count=("count", "sum"),
+            sum_belief=("sum_belief", "sum"),
+            sum_there=("sum_there", "sum"),
+            sum_pl=("sum_pl", "sum"),
+            runs=("run", "nunique"),
+        )
+        .reset_index()
+    )
     n = g["count"].replace(0, np.nan)
     g["belief_mean"] = (g["sum_belief"] / n).round(5)
     g["share_there"] = (g["sum_there"] / n).round(5)
@@ -208,8 +338,10 @@ def pooled_calibration_error(diagram: pd.DataFrame) -> float:
 
 
 def events_table(events: pd.DataFrame) -> pd.DataFrame:
-    """Per cell and way (the ways of ``events.csv``: D3 wrote B0, B1, B3 and B4), the means and intervals over the events
-    of the evaluation runs of the cell (``events``: 3 per run, so correlated within a run; ``runs``: the runs)."""
+    """Per cell and way (the ways of ``events.csv``: D3 wrote B0, B1, B3 and B4), the means and intervals over the
+    events of the evaluation runs of the cell (``events``: 3 per run, so correlated within a run; ``runs``: the
+    runs).
+    """
     e = events[events["kind"] == "evaluation"]
     if not len(e):
         return pd.DataFrame(columns=CELL + ["way", "runs", "events"])
@@ -222,79 +354,169 @@ def events_table(events: pd.DataFrame) -> pd.DataFrame:
 
 def summary_text(tables: dict, qfit: pd.DataFrame) -> str:
     """The numbers of the papers, in prose and tables."""
-    runs, h1o, h3o, holds, rel = tables["runs"], tables["h1_overall"], tables["h3_overall"], tables["holds"], tables["reliability"]
+    runs, h1o, h3o, holds, rel = (
+        tables["runs"],
+        tables["h1_overall"],
+        tables["h3_overall"],
+        tables["holds"],
+        tables["reliability"],
+    )
     e5 = runs[(runs["hold"] == 5.0) & (runs["kind"] == "evaluation")]
     lines = ["# The results database of the core grid", ""]
-    lines.append("%d evaluation runs (%d cells x %d seeds) replayed with the hold of 5 s; %d runs with the holds of 2 and 10 s. "
-                 "The calibration runs (seeds 10 and 11) served the fit of q and are left out. Every mean below weighs the runs equally "
-                 "(each run one value); the reliability diagram weighs the objects." % (
-                     e5["run"].nunique(), e5.groupby(CELL).ngroups, e5["seed"].nunique(), runs[(runs["hold"] != 5.0)]["run"].nunique()))
+    lines.append(
+        "%d evaluation runs (%d cells x %d seeds) replayed with the hold of 5 s; %d runs with the holds of 2 and 10 s. "
+        "The calibration runs (seeds 10 and 11) served the fit of q and are left out. Every mean below weighs the "
+        "runs equally "
+        "(each run one value); the reliability diagram weighs the objects."
+        % (
+            e5["run"].nunique(),
+            e5.groupby(CELL).ngroups,
+            e5["seed"].nunique(),
+            runs[(runs["hold"] != 5.0)]["run"].nunique(),
+        )
+    )
     if len(qfit):
         lines.append("")
         lines.append("## The motion value q (fitted on the calibration runs)")
         lines.append("")
-        lines.append("| class | q assumed | q fitted | half-life assumed (s) | half-life fitted (s) | calibration error assumed | fitted |")
+        lines.append(
+            "| class | q assumed | q fitted | half-life assumed (s) | half-life fitted (s) | calibration error "
+            "assumed | fitted |"
+        )
         lines.append("| --- | --- | --- | --- | --- | --- | --- |")
         for r in qfit.itertuples():
-            lines.append("| %s | %.3g | %.3g | %.2f | %.2f | %.3f | %.3f |" % (r.cls, r.q_assumed, r.q_fitted, r.half_life_assumed, r.half_life_fitted,
-                                                                             r.ce_assumed, r.ce_fitted))
+            lines.append(
+                "| %s | %.3g | %.3g | %.2f | %.2f | %.3f | %.3f |"
+                % (r.cls, r.q_assumed, r.q_fitted, r.half_life_assumed, r.half_life_fitted, r.ce_assumed, r.ce_fitted)
+            )
     lines.append("")
     lines.append("## The five ways over the evaluation runs (hold 5 s, mean and 95 % interval over the runs)")
     lines.append("")
-    lines.append("| way | calibration error | Brier | coverage | awareness | RMSE (m) | stale rate | ghost rate | time to confident (s) |")
+    lines.append(
+        "| way | calibration error | Brier | coverage | awareness | RMSE (m) | stale rate | ghost rate | time to "
+        "confident (s) |"
+    )
     lines.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
     for way in WAYS:
         part = e5[e5["way"] == way]
         cells = []
-        for c in ("calibration_error", "brier", "coverage", "awareness_ratio", "rmse", "stale_rate", "ghost_rate", "time_to_confident"):
+        for c in (
+            "calibration_error",
+            "brier",
+            "coverage",
+            "awareness_ratio",
+            "rmse",
+            "stale_rate",
+            "ghost_rate",
+            "time_to_confident",
+        ):
             m, lo, hi, _ = mean_ci(part[c])
             cells.append("%.3f [%.3f, %.3f]" % (m, lo, hi) if np.isfinite(lo) else "%.3f" % m)
         lines.append("| %s | %s |" % (way, " | ".join(cells)))
     lines.append("")
     lines.append("## H1: the calibration error of B3 against the other ways (paired by run)")
     lines.append("")
-    lines.append("| against | runs | gain of B3 (mean over the runs) | 95 %% interval | over the cells: mean, 95 %% interval | lowest run | "
-                 "runs where B3 is not worse | verdict (at least %d %% against B0 and B1) |" % round(100 * H1_GAIN))
+    lines.append(
+        "| against | runs | gain of B3 (mean over the runs) | 95 %% interval | over the cells: mean, 95 %% interval | "
+        "lowest run | "
+        "runs where B3 is not worse | verdict (at least %d %% against B0 and B1) |" % round(100 * H1_GAIN)
+    )
     lines.append("| --- | --- | --- | --- | --- | --- | --- | --- |")
     h1c = tables["h1"]
     for r in h1o.itertuples():
         cm, clo, chi, _ = mean_ci(h1c[h1c["against"] == r.against]["gain"])
-        lines.append("| %s | %d | %.1f %% | [%.1f %%, %.1f %%] | %.1f %% [%.1f %%, %.1f %%] | %.1f %% | %.0f %% | %s |" % (
-            r.against, r.runs, 100 * r.gain, 100 * r.gain_lo, 100 * r.gain_hi, 100 * cm, 100 * clo, 100 * chi, 100 * r.gain_min,
-            100 * r.not_worse_share, r.verdict))
+        lines.append(
+            "| %s | %d | %.1f %% | [%.1f %%, %.1f %%] | %.1f %% [%.1f %%, %.1f %%] | %.1f %% | %.0f %% | %s |"
+            % (
+                r.against,
+                r.runs,
+                100 * r.gain,
+                100 * r.gain_lo,
+                100 * r.gain_hi,
+                100 * cm,
+                100 * clo,
+                100 * chi,
+                100 * r.gain_min,
+                100 * r.not_worse_share,
+                r.verdict,
+            )
+        )
     lines.append("")
-    lines.append("The interval over the runs treats the %d runs as one sample; the interval over the cells (the %d cell means) is the one "
-                 "that respects the design. The verdict reads the lower end of the two-sided 95 %% interval of the cell (one-sided at "
-                 "97.5 %%), with no correction for the %d cells. The rule of the plan applies where objects get old (B0's calibration "
-                 "error at least %.2f: regime aged); where every object is fresh, B3 must not be worse than B0 in every run." % (
-                     int(h1o["runs"].max()), h1c[h1c["against"] == "B0"].shape[0], h1c[h1c["against"] == "B0"].shape[0], H1_FRESH))
+    lines.append(
+        "The interval over the runs treats the %d runs as one sample; the interval over the cells (the %d cell means) "
+        "is the one "
+        "that respects the design. The verdict reads the lower end of the two-sided 95 %% interval of the cell "
+        "(one-sided at "
+        "97.5 %%), with no correction for the %d cells. The rule of the plan applies where objects get old (B0's "
+        "calibration "
+        "error at least %.2f: regime aged); where every object is fresh, B3 must not be worse than B0 in every run."
+        % (int(h1o["runs"].max()), h1c[h1c["against"] == "B0"].shape[0], h1c[h1c["against"] == "B0"].shape[0], H1_FRESH)
+    )
     for against in ("B0", "B1"):
         part = h1c[h1c["against"] == against]
         lines.append("")
-        lines.append("Per cell against %s: %d of %d cells pass (%d aged, %d fresh); the smallest gain is %.1f %% (%s/%s/%s), its lower end %.1f %%." % (
-            against, int((part["verdict"] == "PASS").sum()), len(part), int((part["regime"] == "aged").sum()), int((part["regime"] == "fresh").sum()),
-            100 * part["gain"].min(), *part.loc[part["gain"].idxmin(), CELL].tolist(), 100 * part["gain_lo"].min()))
+        lines.append(
+            "Per cell against %s: %d of %d cells pass (%d aged, %d fresh); the smallest gain is %.1f %% (%s/%s/%s), "
+            "its lower end %.1f %%."
+            % (
+                against,
+                int((part["verdict"] == "PASS").sum()),
+                len(part),
+                int((part["regime"] == "aged").sum()),
+                int((part["regime"] == "fresh").sum()),
+                100 * part["gain"].min(),
+                *part.loc[part["gain"].idxmin(), CELL].tolist(),
+                100 * part["gain_lo"].min(),
+            )
+        )
     lines.append("")
     lines.append("## H3: the stale-confidence rate of B3 against the other ways")
     lines.append("")
-    lines.append("| against | B3 | the other | difference (the other minus B3), 95 %% interval | ratio B3 / the other | runs where B3 is not above | "
-                 "awareness, B3 minus the other: mean [95 %% interval], lowest run | verdict (under B0 in every run, ratio at most %.1f, "
-                 "awareness within %.0f points) |" % (H3_RATIO, 100 * H3_AWARENESS))
+    lines.append(
+        "| against | B3 | the other | difference (the other minus B3), 95 %% interval | ratio B3 / the other | runs "
+        "where B3 is not above | "
+        "awareness, B3 minus the other: mean [95 %% interval], lowest run | verdict (under B0 in every run, ratio at "
+        "most %.1f, "
+        "awareness within %.0f points) |" % (H3_RATIO, 100 * H3_AWARENESS)
+    )
     lines.append("| --- | --- | --- | --- | --- | --- | --- | --- |")
     for r in h3o.itertuples():
-        lines.append("| %s | %.3f | %.3f | %.3f [%.3f, %.3f] | %.3f | %.0f %% | %+.4f [%+.4f, %+.4f], %+.4f | %s |" % (
-            r.against, r.way_mean, r.against_mean, r.gain, r.gain_lo, r.gain_hi, r.ratio, 100 * r.not_worse_share, r.awareness_diff,
-            r.awareness_diff_lo, r.awareness_diff_hi, r.awareness_diff_min, r.verdict))
+        lines.append(
+            "| %s | %.3f | %.3f | %.3f [%.3f, %.3f] | %.3f | %.0f %% | %+.4f [%+.4f, %+.4f], %+.4f | %s |"
+            % (
+                r.against,
+                r.way_mean,
+                r.against_mean,
+                r.gain,
+                r.gain_lo,
+                r.gain_hi,
+                r.ratio,
+                100 * r.not_worse_share,
+                r.awareness_diff,
+                r.awareness_diff_lo,
+                r.awareness_diff_hi,
+                r.awareness_diff_min,
+                r.verdict,
+            )
+        )
     lines.append("")
-    lines.append("## The hold (the %d runs of the hold check, the seeds 0 and 1 of every cell, at every hold)" % (
-        int(holds["runs"].max()) if len(holds) else 0))
+    lines.append(
+        "## The hold (the %d runs of the hold check, the seeds 0 and 1 of every cell, at every hold)"
+        % (int(holds["runs"].max()) if len(holds) else 0)
+    )
     lines.append("")
     lines.append("| hold (s) | " + " | ".join("%s: calibration error, stale rate" % w for w in WAYS) + " |")
     lines.append("| --- | " + " | ".join("---" for _ in WAYS) + " |")
-    for hold, part in (holds.groupby("hold", sort=True) if len(holds) else []):
+    for hold, part in holds.groupby("hold", sort=True) if len(holds) else []:
         by = part.set_index("way")
-        lines.append("| %g | " % hold + " | ".join("%.3f, %.3f" % (by.loc[w, "calibration_error"], by.loc[w, "stale_rate"]) if w in by.index else "-"
-                                                  for w in WAYS) + " |")
+        lines.append(
+            "| %g | " % hold
+            + " | ".join(
+                "%.3f, %.3f" % (by.loc[w, "calibration_error"], by.loc[w, "stale_rate"]) if w in by.index else "-"
+                for w in WAYS
+            )
+            + " |"
+        )
     if not len(holds):
         lines.append("| - | " + " | ".join("no hold check" for _ in WAYS) + " |")
     lines.append("")
@@ -304,12 +526,26 @@ def summary_text(tables: dict, qfit: pd.DataFrame) -> str:
     lines.append("| --- | --- | --- | --- |")
     r3 = rel[(rel["way"] == "B3") & (rel["hold"] == 5.0)]
     for r in r3.itertuples():
-        lines.append("| %.1f to %.1f | %d | %s | %s |" % (r.low, r.high, r.count, "%.3f" % r.belief_mean if r.count else "-",
-                                                         "%.3f" % r.share_there if r.count else "-"))
+        lines.append(
+            "| %.1f to %.1f | %d | %s | %s |"
+            % (
+                r.low,
+                r.high,
+                r.count,
+                "%.3f" % r.belief_mean if r.count else "-",
+                "%.3f" % r.share_there if r.count else "-",
+            )
+        )
     lines.append("")
-    lines.append("Calibration error pooled over the objects (the diagram above, every way): " + ", ".join(
-        "%s %.3f" % (way, pooled_calibration_error(rel[(rel["way"] == way) & (rel["hold"] == 5.0)])) for way in WAYS
-        if len(rel[(rel["way"] == way) & (rel["hold"] == 5.0)])) + ".")
+    lines.append(
+        "Calibration error pooled over the objects (the diagram above, every way): "
+        + ", ".join(
+            "%s %.3f" % (way, pooled_calibration_error(rel[(rel["way"] == way) & (rel["hold"] == 5.0)]))
+            for way in WAYS
+            if len(rel[(rel["way"] == way) & (rel["hold"] == 5.0)])
+        )
+        + "."
+    )
     lines.append("")
     lines.append("## The factors (hold 5 s, B3 and B1)")
     lines.append("")
@@ -319,18 +555,38 @@ def summary_text(tables: dict, qfit: pd.DataFrame) -> str:
         lines.append("| %s | way | calibration error | awareness | stale rate |" % factor)
         lines.append("| --- | --- | --- | --- | --- |")
         for r in part.itertuples():
-            lines.append("| %s | %s | %.3f [%.3f, %.3f] | %.3f | %.3f |" % (r.level, r.way, r.calibration_error, r.calibration_error_lo, r.calibration_error_hi,
-                                                                       r.awareness_ratio, r.stale_rate))
+            lines.append(
+                "| %s | %s | %.3f [%.3f, %.3f] | %.3f | %.3f |"
+                % (
+                    r.level,
+                    r.way,
+                    r.calibration_error,
+                    r.calibration_error_lo,
+                    r.calibration_error_hi,
+                    r.awareness_ratio,
+                    r.stale_rate,
+                )
+            )
         lines.append("")
     ev = tables["events"]
     if len(ev):
         b3 = ev[ev["way"] == "B3"]
         lines.append("## The occluded pedestrian (%d events of the evaluation runs, B3)" % int(b3["events"].sum()))
         lines.append("")
-        lines.append("Belief in the hidden pedestrian during the gap with V2X: mean %.3f, lowest %.3f; with the own sensors only at the end of the gap: %.3f. "
-                     "CPM rows about the pedestrian received in the gap: %.0f on average (%.0f at 10 %% penetration, %.0f at 100 %%)." % (
-                         b3["v2x_gap_mean"].mean(), b3["v2x_gap_min"].mean(), b3["own_gap_end"].mean(), b3["cpm_rows_in_gap"].mean(),
-                         b3[b3["pen"] == 10]["cpm_rows_in_gap"].mean(), b3[b3["pen"] == 100]["cpm_rows_in_gap"].mean()))
+        lines.append(
+            "Belief in the hidden pedestrian during the gap with V2X: mean %.3f, lowest %.3f; with the own sensors "
+            "only at the end of the gap: %.3f. "
+            "CPM rows about the pedestrian received in the gap: %.0f on average (%.0f at 10 %% penetration, %.0f at "
+            "100 %%)."
+            % (
+                b3["v2x_gap_mean"].mean(),
+                b3["v2x_gap_min"].mean(),
+                b3["own_gap_end"].mean(),
+                b3["cpm_rows_in_gap"].mean(),
+                b3[b3["pen"] == 10]["cpm_rows_in_gap"].mean(),
+                b3[b3["pen"] == 100]["cpm_rows_in_gap"].mean(),
+            )
+        )
     return "\n".join(lines) + "\n"
 
 
@@ -356,8 +612,19 @@ def build(results: str) -> dict:
     rel = reliability(data["bins"], ["hold", "way"])
     rel_pen = reliability(data["bins"][data["bins"]["hold"] == 5.0], ["hold", "pen", "way"])
     events = events_table(data["events"])
-    tables = dict(runs=runs, cells=cells, factors=factors, h1=h1, h1_overall=h1_overall, h3=h3, h3_overall=h3_overall, holds=holds,
-                  reliability=rel, reliability_pen=rel_pen, events=events)
+    tables = dict(
+        runs=runs,
+        cells=cells,
+        factors=factors,
+        h1=h1,
+        h1_overall=h1_overall,
+        h3=h3,
+        h3_overall=h3_overall,
+        holds=holds,
+        reliability=rel,
+        reliability_pen=rel_pen,
+        events=events,
+    )
     tables["summary"] = summary_text(tables, data["qfit"])
     return tables
 
@@ -377,7 +644,9 @@ def write(tables: dict, out: str) -> list[str]:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Build the results database of the core grid (task D4) from the tables of D2 and D3.")
+    ap = argparse.ArgumentParser(
+        description="Build the results database of the core grid (task D4) from the tables of D2 and D3."
+    )
     ap.add_argument("--results", default="results", help="the results folder with d2/ and d3/ (default: results)")
     ap.add_argument("--out", default=None, help="the output folder (default: <results>/d4)")
     args = ap.parse_args(argv)

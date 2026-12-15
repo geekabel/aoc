@@ -1,4 +1,5 @@
 """Receiver-side ablations: the replay of the core grid with one setting changed, against the reference replay."""
+
 from __future__ import annotations
 
 import argparse
@@ -40,8 +41,10 @@ def default_runs(design: grid.Design = grid.GRID, msg: str = "etsi", seeds=(0, 1
 
 
 def settings_of(variant: str, q_by_class: dict | None = None) -> tuple[dict, str | None]:
-    """The settings of the trust model of a variant (the keyword arguments of TrustModel that differ from the defaults, starting from
-    the trust model of D3: the fitted q) and its weather. Settings, not a model: they go through a process pool."""
+    """The settings of the trust model of a variant (the keyword arguments of TrustModel that differ from the defaults,
+    starting from the trust model of D3: the fitted q) and its weather. Settings, not a model: they go through a
+    process pool.
+    """
     if variant not in VARIANTS:
         raise ValueError("unknown variant %r; the variants are %s" % (variant, ", ".join(VARIANTS)))
     setting = VARIANTS[variant]
@@ -62,34 +65,76 @@ def trust_of(variant: str, q_by_class: dict | None = None) -> tuple[TrustModel, 
     return TrustModel(**settings), weather
 
 
-def replay(root: str, out: str, variants, runs, q_by_class: dict | None, jobs: int = 1, warmup: float = gridreplay.WARM_UP,
-           receivers: str = "all", holds=gridreplay.DEFAULT_HOLDS, log=print) -> dict:
-    """Replays the runs for each variant into out/<variant>/ (the files of aoc-replay-grid). Returns the counts per variant."""
+def replay(
+    root: str,
+    out: str,
+    variants,
+    runs,
+    q_by_class: dict | None,
+    jobs: int = 1,
+    warmup: float = gridreplay.WARM_UP,
+    receivers: str = "all",
+    holds=gridreplay.DEFAULT_HOLDS,
+    log=print,
+) -> dict:
+    """Replays the runs for each variant into out/<variant>/ (the files of aoc-replay-grid). Returns the counts per
+    variant.
+    """
     found = gridreplay.find_runs(root, set(runs) if runs is not None else None)
     if not found:
-        raise FileNotFoundError("no exported run under %s%s" % (root, " among the runs asked for" if runs is not None else ""))
+        raise FileNotFoundError(
+            "no exported run under %s%s" % (root, " among the runs asked for" if runs is not None else "")
+        )
     report = {}
     for variant in variants:
         settings, weather = settings_of(variant, q_by_class)
         trust = TrustModel(**settings)
         folder = os.path.join(out, variant)
         os.makedirs(folder, exist_ok=True)
-        todo = [(f, gridreplay.result_path(folder, n, holds), holds, q_by_class, receivers, warmup, False, dict(trust=settings, weather=weather))
-                for n, f in found if not os.path.isfile(gridreplay.result_path(folder, n, holds))]
-        log("%s: %d run(s) found, %d done before, %d to replay (epsilon %g, q x%g, weather %s)" % (
-            variant, len(found), len(found) - len(todo), len(todo), trust.epsilon, float(VARIANTS[variant].get("q_scale", 1.0)), weather or "of the run"))
+        todo = [
+            (
+                f,
+                gridreplay.result_path(folder, n, holds),
+                holds,
+                q_by_class,
+                receivers,
+                warmup,
+                False,
+                dict(trust=settings, weather=weather),
+            )
+            for n, f in found
+            if not os.path.isfile(gridreplay.result_path(folder, n, holds))
+        ]
+        log(
+            "%s: %d run(s) found, %d done before, %d to replay (epsilon %g, q x%g, weather %s)"
+            % (
+                variant,
+                len(found),
+                len(found) - len(todo),
+                len(todo),
+                trust.epsilon,
+                float(VARIANTS[variant].get("q_scale", 1.0)),
+                weather or "of the run",
+            )
+        )
         results = []
         if todo and jobs > 1:
             with ProcessPoolExecutor(max_workers=jobs) as pool:
                 for r in pool.map(gridreplay._work, todo):
                     results.append(r)
-                    log("  run %s: %s" % (r["run"], ("error: " + r["error"]) if r["error"] else "%.0f s" % r["seconds"]))
+                    log(
+                        "  run %s: %s" % (r["run"], ("error: " + r["error"]) if r["error"] else "%.0f s" % r["seconds"])
+                    )
         else:
             for w in todo:
                 r = gridreplay._work(w)
                 results.append(r)
                 log("  run %s: %s" % (r["run"], ("error: " + r["error"]) if r["error"] else "%.0f s" % r["seconds"]))
-        report[variant] = dict(found=len(found), replayed=len([r for r in results if not r["error"]]), failed=[r["run"] for r in results if r["error"]])
+        report[variant] = dict(
+            found=len(found),
+            replayed=len([r for r in results if not r["error"]]),
+            failed=[r["run"] for r in results if r["error"]],
+        )
     return report
 
 
@@ -106,7 +151,9 @@ def read_variants(out: str) -> pd.DataFrame:
 
 
 def paired(base: pd.DataFrame, other: pd.DataFrame, way: str, hold: float, metrics=METRICS) -> dict:
-    """The paired comparison of two metric tables on the runs they share: the means and the mean difference with its interval."""
+    """The paired comparison of two metric tables on the runs they share: the means and the mean difference with its
+    interval.
+    """
     a = base[(base["way"] == way) & (base["hold"] == hold)].set_index("run")
     b = other[(other["way"] == way) & (other["hold"] == hold)].set_index("run")
     common = sorted(set(a.index) & set(b.index))
@@ -126,9 +173,10 @@ def paired(base: pd.DataFrame, other: pd.DataFrame, way: str, hold: float, metri
 
 
 def aggregate(out: str, base_path: str, hold: float = 5.0, ways=WAYS, runs=None) -> dict:
-    """The tables of the ablations: metrics.csv (base and variants), ablations.csv (one row per variant and way). The base rows are
-    the ones of ``runs`` (the runs of the ablations, by default the 24 of ``default_runs``), whatever variants are on disk, so the
-    row of the cautious rule off does not move with what is replayed."""
+    """The tables of the ablations: metrics.csv (base and variants), ablations.csv (one row per variant and way). The
+    base rows are the ones of ``runs`` (the runs of the ablations, by default the 24 of ``default_runs``), whatever
+    variants are on disk, so the row of the cautious rule off does not move with what is replayed.
+    """
     variants = read_variants(out)
     base = pd.read_csv(base_path)
     base = base[base["hold"] == hold] if "hold" in base.columns else base
@@ -144,22 +192,32 @@ def aggregate(out: str, base_path: str, hold: float = 5.0, ways=WAYS, runs=None)
             rows.append(row)
     # the cautious rule off: B4 against B3 on the base rows of the same runs
     if len(base_rows):
-        b3 = base_rows[base_rows["way"] == "B3"].assign(way="B4")        # the same rows under the other name, so paired() lines them up
+        b3 = base_rows[base_rows["way"] == "B3"].assign(
+            way="B4"
+        )  # the same rows under the other name, so paired() lines them up
         row = paired(b3, base_rows, "B4", hold)
         row.update(variant="cautious_off", reference="d3 B3")
         rows.append(row)
     per_metric = ("_base", "_variant", "_diff", "_diff_lo", "_diff_hi", "_diff_max_abs")
-    columns = ["variant", "reference", "way", "hold", "runs", "run_list"] + [m + suffix for m in METRICS for suffix in per_metric]
+    columns = ["variant", "reference", "way", "hold", "runs", "run_list"] + [
+        m + suffix for m in METRICS for suffix in per_metric
+    ]
     table = pd.DataFrame(rows)
-    table = table.reindex(columns=[c for c in columns if c in table.columns] + [c for c in table.columns if c not in columns])
+    table = table.reindex(
+        columns=[c for c in columns if c in table.columns] + [c for c in table.columns if c not in columns]
+    )
     return dict(metrics=metrics, ablations=table)
 
 
 def format_summary(table: pd.DataFrame, hold: float = 5.0) -> str:
     if not len(table):
         return "no variant replayed yet"
-    lines = ["the ablations of the receiver side (hold %g s): the paired difference variant - base over the runs, B3 unless said" % hold,
-             "%-13s %-6s %5s  %-28s %-28s %-28s %-28s" % ("variant", "way", "runs", "calibration error", "Brier", "awareness", "stale rate")]
+    lines = [
+        "the ablations of the receiver side (hold %g s): the paired difference variant - base over the runs, B3 "
+        "unless said" % hold,
+        "%-13s %-6s %5s  %-28s %-28s %-28s %-28s"
+        % ("variant", "way", "runs", "calibration error", "Brier", "awareness", "stale rate"),
+    ]
 
     def cell(r, m):
         if not np.isfinite(r.get(m + "_diff", np.nan)):
@@ -171,8 +229,18 @@ def format_summary(table: pd.DataFrame, hold: float = 5.0) -> str:
     for _, r in table.iterrows():
         if r["way"] != "B3" and r["variant"] != "cautious_off":
             continue
-        lines.append("%-13s %-6s %5d  %s %s %s %s" % (r["variant"], r["way"], r["runs"], cell(r, "calibration_error"), cell(r, "brier"),
-                                                      cell(r, "awareness_ratio"), cell(r, "stale_rate")))
+        lines.append(
+            "%-13s %-6s %5d  %s %s %s %s"
+            % (
+                r["variant"],
+                r["way"],
+                r["runs"],
+                cell(r, "calibration_error"),
+                cell(r, "brier"),
+                cell(r, "awareness_ratio"),
+                cell(r, "stale_rate"),
+            )
+        )
     base = table[table["variant"] == "base"]
     if len(base):
         worst = max(float(base[m + "_diff_max_abs"].max()) for m in METRICS if m + "_diff_max_abs" in base.columns)
@@ -180,22 +248,49 @@ def format_summary(table: pd.DataFrame, hold: float = 5.0) -> str:
         same = "the same" if worst < 1e-6 else "NOT the same: check the q and the receivers"
         lines.append("the base replayed again against the rows of D3: largest difference %.2g (%s)" % (worst, same))
     lines.append("")
-    lines.append("the other ways are in ablations.csv (one row per variant and way); the message configuration of the runs is in metrics.csv")
+    lines.append(
+        "the other ways are in ablations.csv (one row per variant and way); the message configuration of the runs is "
+        "in metrics.csv"
+    )
     return "\n".join(lines)
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="The receiver-side ablations of E4: the replay of the core grid with one setting changed, against D3.")
-    ap.add_argument("root", nargs="?", default=None, help="the results folder of the core grid (holds the run folders aoc-grid-<n>)")
+    ap = argparse.ArgumentParser(
+        description="The receiver-side ablations of E4: the replay of the core grid with one setting changed, against "
+        "D3."
+    )
+    ap.add_argument(
+        "root", nargs="?", default=None, help="the results folder of the core grid (holds the run folders aoc-grid-<n>)"
+    )
     ap.add_argument("--out", required=True, help="the folder of the variants (one sub-folder each) and of the tables")
-    ap.add_argument("--variants", default=",".join(DEFAULT_VARIANTS), help="the variants to replay: %s (default: all but base)" % ", ".join(VARIANTS))
-    ap.add_argument("--runs", default=None, help="the run numbers (default: msg etsi, seeds 0 and 1 of every density and penetration: 24 runs)")
-    ap.add_argument("--q-from", default="results/d3/qfit.csv", metavar="QFIT_CSV", help="the fitted motion values of D3 (default: results/d3/qfit.csv)")
+    ap.add_argument(
+        "--variants",
+        default=",".join(DEFAULT_VARIANTS),
+        help="the variants to replay: %s (default: all but base)" % ", ".join(VARIANTS),
+    )
+    ap.add_argument(
+        "--runs",
+        default=None,
+        help="the run numbers (default: msg etsi, seeds 0 and 1 of every density and penetration: 24 runs)",
+    )
+    ap.add_argument(
+        "--q-from",
+        default="results/d3/qfit.csv",
+        metavar="QFIT_CSV",
+        help="the fitted motion values of D3 (default: results/d3/qfit.csv)",
+    )
     ap.add_argument("--jobs", type=int, default=1, help="runs replayed in parallel")
-    ap.add_argument("--warmup", type=float, default=gridreplay.WARM_UP, help="nothing is counted before this time (default 60 s)")
-    ap.add_argument("--receivers", default="all", help="the receivers replayed per run: all (default), egos, or a number")
+    ap.add_argument(
+        "--warmup", type=float, default=gridreplay.WARM_UP, help="nothing is counted before this time (default 60 s)"
+    )
+    ap.add_argument(
+        "--receivers", default="all", help="the receivers replayed per run: all (default), egos, or a number"
+    )
     ap.add_argument("--aggregate", action="store_true", help="only read the result files of --out and write the tables")
-    ap.add_argument("--base", default="results/d3/metrics.csv", help="the metrics of D3 (default: results/d3/metrics.csv)")
+    ap.add_argument(
+        "--base", default="results/d3/metrics.csv", help="the metrics of D3 (default: results/d3/metrics.csv)"
+    )
     ap.add_argument("--hold", type=float, default=5.0, help="the hold of the comparison (default 5 s)")
     args = ap.parse_args(argv)
     variants = [v for v in args.variants.split(",") if v]
@@ -208,23 +303,41 @@ def main(argv=None) -> int:
             print("ROOT is needed to replay (or --aggregate to read the results)")
             return 2
         if not os.path.isfile(args.q_from):
-            print("the fitted motion values of D3 are not at %s (--q-from); the variants must start from the trust model of D3" % args.q_from)
+            print(
+                "the fitted motion values of D3 are not at %s (--q-from); the variants must start from the trust "
+                "model of D3" % args.q_from
+            )
             return 2
         fitted = pd.read_csv(args.q_from)
-        fitted = fitted[fitted["fitted"].astype(bool) & fitted["q_fitted"].notna()] if "fitted" in fitted.columns else fitted
+        fitted = (
+            fitted[fitted["fitted"].astype(bool) & fitted["q_fitted"].notna()] if "fitted" in fitted.columns else fitted
+        )
         q_by_class = _q_options(["%s=%r" % (r.cls, float(r.q_fitted)) for r in fitted.itertuples()])
         changed = {k: v for k, v in q_by_class.items() if Q_BY_CLASS.get(k) != v}
         print("q of D3: " + ", ".join("%s %.4g" % kv for kv in sorted(changed.items())))
         runs = parse_numbers(args.runs) if args.runs else default_runs()
         print("runs: %s" % ", ".join(str(r) for r in runs))
         try:
-            report = replay(args.root, args.out, variants, runs, q_by_class, args.jobs, args.warmup, args.receivers, log=lambda m: print(m, flush=True))
+            report = replay(
+                args.root,
+                args.out,
+                variants,
+                runs,
+                q_by_class,
+                args.jobs,
+                args.warmup,
+                args.receivers,
+                log=lambda m: print(m, flush=True),
+            )
         except FileNotFoundError as exc:
             print(str(exc))
             return 1
         failed = {v: r["failed"] for v, r in report.items() if r["failed"]}
         if failed:
-            print("runs that failed: %s" % "; ".join("%s: %s" % (v, ", ".join(str(n) for n in f)) for v, f in failed.items()))
+            print(
+                "runs that failed: %s"
+                % "; ".join("%s: %s" % (v, ", ".join(str(n) for n in f)) for v, f in failed.items())
+            )
     if not os.path.isfile(args.base):
         print("the metrics of D3 are not at %s (--base)" % args.base)
         return 2

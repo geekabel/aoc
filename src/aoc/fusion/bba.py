@@ -1,4 +1,5 @@
 """The evidence of each object: a mass function on its existence and one on its class, from the score of the source."""
+
 from __future__ import annotations
 
 import argparse
@@ -40,14 +41,18 @@ EXISTENCE_SCORE: dict[str, float] = {"radar": 0.99, "fov": 0.99, "see_through": 
 class EvidenceModel:
     """How a reported object becomes evidence."""
 
-    existence_score: Mapping[str, float] = field(default_factory=lambda: dict(EXISTENCE_SCORE))  # score by origin of the measurement (column meas_src)
-    existence_default: float = 0.99           # score of an origin that is not in the table
-    class_confidence: float = 0.9             # confidence in the class named by the source
-    class_of_label: Mapping[str, str] = field(default_factory=lambda: dict(CLASS_OF_LABEL))  # class of the frame for each class name of the observations
+    existence_score: Mapping[str, float] = field(
+        default_factory=lambda: dict(EXISTENCE_SCORE)
+    )  # score by origin of the measurement (column meas_src)
+    existence_default: float = 0.99  # score of an origin that is not in the table
+    class_confidence: float = 0.9  # confidence in the class named by the source
+    class_of_label: Mapping[str, str] = field(
+        default_factory=lambda: dict(CLASS_OF_LABEL)
+    )  # class of the frame for each class name of the observations
 
     def __post_init__(self):
         scores = [*self.existence_score.values(), self.existence_default, self.class_confidence]
-        if not all(0.0 <= s <= 1.0 for s in scores):                 # also refuses NaN
+        if not all(0.0 <= s <= 1.0 for s in scores):  # also refuses NaN
             raise ValueError("the scores and the confidence must be numbers between 0 and 1")
         unknown = sorted(set(self.class_of_label.values()) - set(CLASS.elements))
         if unknown:
@@ -58,10 +63,10 @@ class EvidenceModel:
 class Evidence:
     """The mass functions of the objects of a table, one row per object."""
 
-    existence: np.ndarray       # shape (n, 4): masses on the sets of the existence frame
-    classes: np.ndarray         # shape (n, 16): masses on the sets of the class frame
-    exist_score: np.ndarray     # shape (n,): the score s used for each object
-    class_element: np.ndarray   # shape (n,): the class of the frame named for each object, or None
+    existence: np.ndarray  # shape (n, 4): masses on the sets of the existence frame
+    classes: np.ndarray  # shape (n, 16): masses on the sets of the class frame
+    exist_score: np.ndarray  # shape (n,): the score s used for each object
+    class_element: np.ndarray  # shape (n,): the class of the frame named for each object, or None
 
     def __len__(self) -> int:
         return len(self.exist_score)
@@ -71,8 +76,13 @@ def existence_scores(objects: pd.DataFrame, model: EvidenceModel | None = None) 
     """The existence score of each object: the one given by the source if there is one, else the one of the table."""
     model = model or EvidenceModel()
     origin = objects["meas_src"].to_numpy(dtype=object)
-    score = np.array([model.existence_score.get(o, model.existence_default) if isinstance(o, str) else model.existence_default
-                      for o in origin], dtype=float)
+    score = np.array(
+        [
+            model.existence_score.get(o, model.existence_default) if isinstance(o, str) else model.existence_default
+            for o in origin
+        ],
+        dtype=float,
+    )
     if "exist_score" in objects.columns:
         given = objects["exist_score"].to_numpy(dtype=float, na_value=np.nan)
         bad = np.isfinite(given) & ((given < 0.0) | (given > 1.0))
@@ -93,7 +103,9 @@ def build_evidence(objects: pd.DataFrame, model: EvidenceModel | None = None) ->
     existence = belief.simple_support(EXISTENCE, "E", score) if n else np.zeros((0, EXISTENCE.n_sets))
 
     labels = objects["class"].to_numpy(dtype=object)
-    element = np.array([model.class_of_label.get(label) if isinstance(label, str) else None for label in labels], dtype=object)
+    element = np.array(
+        [model.class_of_label.get(label) if isinstance(label, str) else None for label in labels], dtype=object
+    )
     classes = belief.vacuous(CLASS, n)
     for name in CLASS.elements:
         rows = np.flatnonzero(element == name)
@@ -121,8 +133,13 @@ def check_run(run: Run, model: EvidenceModel | None = None, period: float = 0.1)
             n_objects += len(evidence)
             if not len(evidence):
                 continue
-            n_bad += int((~belief.is_valid(EXISTENCE, evidence.existence)).sum() + (~belief.is_valid(CLASS, evidence.classes)).sum())
-            n_bad += int((evidence.existence[:, EXISTENCE.index("notE")] != 0.0).sum())          # a report never speaks against the object
+            n_bad += int(
+                (~belief.is_valid(EXISTENCE, evidence.existence)).sum()
+                + (~belief.is_valid(CLASS, evidence.classes)).sum()
+            )
+            n_bad += int(
+                (evidence.existence[:, EXISTENCE.index("notE")] != 0.0).sum()
+            )  # a report never speaks against the object
             score_sum += float(evidence.exist_score.sum())
             n_without_class += int(sum(e is None for e in evidence.class_element))
             for name, count in objects["meas_src"].value_counts(dropna=False).items():
@@ -136,18 +153,32 @@ def check_run(run: Run, model: EvidenceModel | None = None, period: float = 0.1)
         problems.append("the run holds no object")
     if n_bad:
         problems.append("%d mass functions are not valid" % n_bad)
-    return dict(ticks=ticks, objects=n_objects, invalid=n_bad, without_class=n_without_class,
-                mean_score=round(score_sum / n_objects, 4) if n_objects else None,
-                by_origin=dict(sorted(by_origin.items())), by_class=dict(sorted(by_class.items())),
-                seconds=round(time.perf_counter() - start, 1), problems=problems, result="PASS" if not problems else "FAIL")
+    return dict(
+        ticks=ticks,
+        objects=n_objects,
+        invalid=n_bad,
+        without_class=n_without_class,
+        mean_score=round(score_sum / n_objects, 4) if n_objects else None,
+        by_origin=dict(sorted(by_origin.items())),
+        by_class=dict(sorted(by_class.items())),
+        seconds=round(time.perf_counter() - start, 1),
+        problems=problems,
+        result="PASS" if not problems else "FAIL",
+    )
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Build the existence and class evidence of every object of an exported run, and check it.")
+    ap = argparse.ArgumentParser(
+        description="Build the existence and class evidence of every object of an exported run, and check it."
+    )
     ap.add_argument("run_dir", help="folder with observations.parquet and truth.parquet (written by aoc-export)")
     ap.add_argument("--score", type=float, default=0.99, help="existence score of a reported object (default 0.99)")
-    ap.add_argument("--class-confidence", type=float, default=0.9, help="confidence in the class named by the source (default 0.9)")
-    ap.add_argument("--drop-unmatched", action="store_true", help="leave out the rows without a true object or without a time")
+    ap.add_argument(
+        "--class-confidence", type=float, default=0.9, help="confidence in the class named by the source (default 0.9)"
+    )
+    ap.add_argument(
+        "--drop-unmatched", action="store_true", help="leave out the rows without a true object or without a time"
+    )
     args = ap.parse_args(argv)
     try:
         model = EvidenceModel(existence_score={}, existence_default=args.score, class_confidence=args.class_confidence)
@@ -162,13 +193,22 @@ def main(argv=None) -> int:
 
     print("B4 EVIDENCE CHECK")
     print("  run:                 %s" % run.info.get("run_id", os.path.abspath(args.run_dir)))
-    print("  model:               existence score %.2f, class confidence %.2f" % (model.existence_default, model.class_confidence))
-    print("  objects:             %d in %d ticks of %d vehicles, in %.1f s" % (c["objects"], c["ticks"], len(run.egos), c["seconds"]))
+    print(
+        "  model:               existence score %.2f, class confidence %.2f"
+        % (model.existence_default, model.class_confidence)
+    )
+    print(
+        "  objects:             %d in %d ticks of %d vehicles, in %.1f s"
+        % (c["objects"], c["ticks"], len(run.egos), c["seconds"])
+    )
     print("  by origin:           %s" % counts(c["by_origin"]))
     print("  by class:            %s; without a class of the frame: %d" % (counts(c["by_class"]), c["without_class"]))
     print("  mean existence score: %s" % c["mean_score"])
     print("  mass functions that are not valid: %d" % c["invalid"])
-    print("  result:              %s%s" % (c["result"], "" if not c["problems"] else " (" + "; ".join(c["problems"]) + ")"))
+    print(
+        "  result:              %s%s"
+        % (c["result"], "" if not c["problems"] else " (" + "; ".join(c["problems"]) + ")")
+    )
     return 0 if not c["problems"] else 3
 
 

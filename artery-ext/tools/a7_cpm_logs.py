@@ -26,6 +26,7 @@ so that ages can be computed:
 
 Usage:  python3 a7_cpm_logs.py RESULT_DIR_OR_VEC_FILE [--out OUT_DIR]
 """
+
 import argparse
 import csv
 import datetime
@@ -130,9 +131,11 @@ def main():
     attrs, data, all_names = read_vec(vec)
     if not data:
         has_mock = any("Cpm" in n or "cpm" in n for n in all_names)
-        sys.exit("A7: the file %s has no CPM vector (transmission:vector(cpmStationId)). "
-                 "Check that the CP service was enabled and that result-recording-modes=all was set.%s"
-                 % (vec, "" if has_mock else " No vector name contains 'cpm' at all."))
+        sys.exit(
+            "A7: the file %s has no CPM vector (transmission:vector(cpmStationId)). "
+            "Check that the CP service was enabled and that result-recording-modes=all was set.%s"
+            % (vec, "" if has_mock else " No vector name contains 'cpm' at all.")
+        )
 
     nodes = sorted({k[0] for k in data})
     tx = {n: pair(data, n, "transmission") for n in nodes}
@@ -190,27 +193,47 @@ def main():
     rx_rows.sort(key=lambda r: (r[0], r[1]))
     with open(os.path.join(out, "cpm_rx.csv"), "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["t_rx_s", "rx_node", "tx_node", "station_id", "reference_time_ms", "t_tx_s", "delay_ms",
-                    "age_at_rx_ms"])
+        w.writerow(
+            ["t_rx_s", "rx_node", "tx_node", "station_id", "reference_time_ms", "t_tx_s", "delay_ms", "age_at_rx_ms"]
+        )
         for t, n, src, sid, ref, t_tx, delay, age in rx_rows:
-            w.writerow(["%.6f" % t, n, "" if src is None else src, sid, ref,
-                        "" if t_tx is None else "%.6f" % t_tx, "" if delay is None else "%.3f" % delay,
-                        "" if age is None else "%.3f" % age])
+            w.writerow(
+                [
+                    "%.6f" % t,
+                    n,
+                    "" if src is None else src,
+                    sid,
+                    ref,
+                    "" if t_tx is None else "%.6f" % t_tx,
+                    "" if delay is None else "%.3f" % delay,
+                    "" if age is None else "%.3f" % age,
+                ]
+            )
 
     # per link: number of CPMs and gaps between two receptions in a row
     gaps_all = []
     sent_count = {n: len(tx[n]) for n in nodes}
     with open(os.path.join(out, "cpm_links.csv"), "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["tx_node", "rx_node", "received", "first_rx_s", "last_rx_s", "gap_median_s", "gap_p95_s", "gap_max_s"])
+        w.writerow(
+            ["tx_node", "rx_node", "received", "first_rx_s", "last_rx_s", "gap_median_s", "gap_p95_s", "gap_max_s"]
+        )
         for (src, dst), times in sorted(links.items()):
             times.sort()
             gaps = [b - a for a, b in zip(times, times[1:])]
             gaps_all.extend(gaps)
-            w.writerow([src, dst, len(times), "%.3f" % times[0], "%.3f" % times[-1],
-                        "" if not gaps else "%.3f" % statistics.median(gaps),
-                        "" if not gaps else "%.3f" % pct(gaps, 0.95),
-                        "" if not gaps else "%.3f" % max(gaps)])
+            w.writerow(
+                [
+                    src,
+                    dst,
+                    len(times),
+                    "%.3f" % times[0],
+                    "%.3f" % times[-1],
+                    "" if not gaps else "%.3f" % statistics.median(gaps),
+                    "" if not gaps else "%.3f" % pct(gaps, 0.95),
+                    "" if not gaps else "%.3f" % max(gaps),
+                ]
+            )
 
     # sending interval of each vehicle, and lag of the reference time behind the sending time
     intervals = []
@@ -222,29 +245,42 @@ def main():
     n_tx, n_rx = len(tx_rows), len(rx_rows)
     summary = {
         "vec_file": vec,
-        "run": attrs.get("runnumber", ""), "config": attrs.get("configname", ""), "network": attrs.get("network", ""),
+        "run": attrs.get("runnumber", ""),
+        "config": attrs.get("configname", ""),
+        "network": attrs.get("network", ""),
         "last_cpm_time_s": round(t_end, 3),
         "vehicles_with_cp_service": len(nodes),
         "vehicles_that_sent": sum(1 for n in nodes if sent_count[n] > 0),
-        "cpm_sent": n_tx, "cpm_received": n_rx,
+        "cpm_sent": n_tx,
+        "cpm_received": n_rx,
         "cpm_received_matched_to_a_sent_cpm": n_rx - unmatched,
         "receivers_per_cpm_mean": round(n_rx / n_tx, 2) if n_tx else 0.0,
         "links_with_traffic": len(links),
-        "tx_interval_s": {"median": round(statistics.median(intervals), 3) if intervals else None,
-                          "p95": round(pct(intervals, 0.95), 3) if intervals else None,
-                          "max": round(max(intervals), 3) if intervals else None},
+        "tx_interval_s": {
+            "median": round(statistics.median(intervals), 3) if intervals else None,
+            "p95": round(pct(intervals, 0.95), 3) if intervals else None,
+            "max": round(max(intervals), 3) if intervals else None,
+        },
         "tx_rate_hz_mean": round(1.0 / statistics.mean(intervals), 2) if intervals else None,
-        "delay_ms": {"median": round(statistics.median(delays), 3) if delays else None,
-                     "p95": round(pct(delays, 0.95), 3) if delays else None,
-                     "max": round(max(delays), 3) if delays else None},
-        "rx_gap_s": {"median": round(statistics.median(gaps_all), 3) if gaps_all else None,
-                     "p95": round(pct(gaps_all, 0.95), 3) if gaps_all else None,
-                     "max": round(max(gaps_all), 3) if gaps_all else None},
-        "reference_time_lag_ms": {"median": round(statistics.median(ref_lag), 1) if ref_lag else None,
-                                  "max": round(max(ref_lag), 1) if ref_lag else None},
-        "age_at_reception_ms": {"median": round(statistics.median(ages), 1) if ages else None,
-                                "p95": round(pct(ages, 0.95), 1) if ages else None,
-                                "max": round(max(ages), 1) if ages else None},
+        "delay_ms": {
+            "median": round(statistics.median(delays), 3) if delays else None,
+            "p95": round(pct(delays, 0.95), 3) if delays else None,
+            "max": round(max(delays), 3) if delays else None,
+        },
+        "rx_gap_s": {
+            "median": round(statistics.median(gaps_all), 3) if gaps_all else None,
+            "p95": round(pct(gaps_all, 0.95), 3) if gaps_all else None,
+            "max": round(max(gaps_all), 3) if gaps_all else None,
+        },
+        "reference_time_lag_ms": {
+            "median": round(statistics.median(ref_lag), 1) if ref_lag else None,
+            "max": round(max(ref_lag), 1) if ref_lag else None,
+        },
+        "age_at_reception_ms": {
+            "median": round(statistics.median(ages), 1) if ages else None,
+            "p95": round(pct(ages, 0.95), 1) if ages else None,
+            "max": round(max(ages), 1) if ages else None,
+        },
         "time_base": base_source,
         "files": {k: os.path.join(out, k) for k in ("cpm_tx.csv", "cpm_rx.csv", "cpm_links.csv")},
     }
@@ -256,7 +292,8 @@ def main():
         "A7 CPM LOG SUMMARY",
         "  vector file:        %s" % vec,
         "  config, network:    %s, %s" % (s["config"], s["network"]),
-        "  vehicles with CP:   %d (%d sent at least one CPM)" % (s["vehicles_with_cp_service"], s["vehicles_that_sent"]),
+        "  vehicles with CP:   %d (%d sent at least one CPM)"
+        % (s["vehicles_with_cp_service"], s["vehicles_that_sent"]),
         "  CPMs sent:          %d" % n_tx,
         "  CPMs received:      %d (%d matched to a sent CPM), %.1f receivers per CPM on average"
         % (n_rx, n_rx - unmatched, s["receivers_per_cpm_mean"]),
@@ -268,7 +305,8 @@ def main():
         % (s["rx_gap_s"]["median"], s["rx_gap_s"]["p95"], s["rx_gap_s"]["max"], s["links_with_traffic"]),
         "  reference time is older than the sending time by: median %s ms, at most %s ms"
         % (s["reference_time_lag_ms"]["median"], s["reference_time_lag_ms"]["max"]),
-        "  age of a CPM when it is received (reception minus reference time): median %s ms, 95%% below %s ms, longest %s ms"
+        "  age of a CPM when it is received (reception minus reference time): median %s ms, 95%% below %s ms, longest "
+        "%s ms"
         % (s["age_at_reception_ms"]["median"], s["age_at_reception_ms"]["p95"], s["age_at_reception_ms"]["max"]),
         "  time base:          %s" % base_source,
         "  files:              %s" % out,

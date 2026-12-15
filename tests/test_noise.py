@@ -1,4 +1,5 @@
 """Tests of the noise model of the replay (task B2)."""
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -33,8 +34,8 @@ def many_keys(n_objects=400, n_times=500, seed=0):
 
 
 def test_values_follow_a_standard_normal_law():
-    z = standard_normals(many_keys(), 4)                      # 200 000 keys
-    assert np.abs(z.mean(axis=0)).max() < 0.012               # 5 standard errors
+    z = standard_normals(many_keys(), 4)  # 200 000 keys
+    assert np.abs(z.mean(axis=0)).max() < 0.012  # 5 standard errors
     assert np.abs(z.std(axis=0) - 1.0).max() < 0.01
     for column in range(4):
         assert stats.kstest(z[:, column], "norm").pvalue > 1e-3
@@ -51,8 +52,13 @@ def test_values_of_one_object_at_two_times_are_independent():
 
 def test_values_are_fixed_for_good():
     # These numbers must never change: every result of the project depends on them.
-    keys = measurement_keys(0, pd.Series(["flow0.0", "flow0.1"]), pd.Series(["cpm", "FrontLongRangeRadar"]),
-                            pd.Series(["15246", "1"]), pd.Series([3.1, 12.4]))
+    keys = measurement_keys(
+        0,
+        pd.Series(["flow0.0", "flow0.1"]),
+        pd.Series(["cpm", "FrontLongRangeRadar"]),
+        pd.Series(["15246", "1"]),
+        pd.Series([3.1, 12.4]),
+    )
     assert keys.tolist() == FIXED_KEYS
     assert standard_normals(keys, 4) == pytest.approx(np.array(FIXED_VALUES), abs=1e-12)
 
@@ -67,9 +73,16 @@ def test_another_seed_gives_other_values():
 # The true state at any time
 # ----------------------------------------------------------------------------
 def tiny_truth():
-    return pd.DataFrame({"t": [1.0, 1.1, 1.2, 5.0], "obj_id": ["a", "a", "a", "b"],
-                         "x": [0.0, 1.0, 3.0, 9.0], "y": [0.0, -1.0, -3.0, 9.0],
-                         "vx": [10.0, 10.0, 20.0, 0.0], "vy": [-10.0, -10.0, -20.0, 0.0]})
+    return pd.DataFrame(
+        {
+            "t": [1.0, 1.1, 1.2, 5.0],
+            "obj_id": ["a", "a", "a", "b"],
+            "x": [0.0, 1.0, 3.0, 9.0],
+            "y": [0.0, -1.0, -3.0, 9.0],
+            "vx": [10.0, 10.0, 20.0, 0.0],
+            "vy": [-10.0, -10.0, -20.0, 0.0],
+        }
+    )
 
 
 def test_true_state_between_two_steps_is_interpolated():
@@ -105,8 +118,16 @@ def test_missing_id_never_matches_an_object_with_a_strange_name():
 
 
 def test_true_state_inside_a_hole_of_the_log_uses_the_nearest_step():
-    truth = pd.DataFrame({"t": [1.0, 1.1, 1.2, 3.0, 3.1], "obj_id": "a", "x": [0.0, 1.0, 2.0, 50.0, 51.0],
-                          "y": 0.0, "vx": 10.0, "vy": 0.0})
+    truth = pd.DataFrame(
+        {
+            "t": [1.0, 1.1, 1.2, 3.0, 3.1],
+            "obj_id": "a",
+            "x": [0.0, 1.0, 2.0, 50.0, 51.0],
+            "y": 0.0,
+            "vx": 10.0,
+            "vy": 0.0,
+        }
+    )
     got = true_state_at(truth, pd.Series(["a"] * 4), pd.Series([1.15, 1.5, 2.9, 3.05]))
     assert got["gt_x"].tolist() == pytest.approx([1.5, 2.0, 50.0, 50.5])
     assert got["gt_gap"].tolist() == pytest.approx([0.0, 0.3, 0.1, 0.0])
@@ -136,7 +157,7 @@ def test_one_measurement_has_the_same_values_for_every_receiver(sample):
     noisy = apply_noise(obs, truth)
     v2x = noisy[noisy["src"] == "v2x"]
     groups = v2x.groupby(["tx_station", "obj_id", "t_meas"])
-    assert groups.ngroups < len(v2x)                                   # the sample does hold repeated measurements
+    assert groups.ngroups < len(v2x)  # the sample does hold repeated measurements
     for name in ("x", "y", "vx", "vy"):
         assert groups[name].nunique().max() == 1
 
@@ -175,8 +196,8 @@ def test_covariance_and_bookkeeping_columns(sample):
     distance = np.hypot(noisy["x"] - noisy["gt_x"], noisy["y"] - noisy["gt_y"])
     assert np.allclose(noisy["gt_dist"], distance)
     assert (noisy["gt_gap"] == 0.0).all()
-    assert list(noisy.columns[:len(obs.columns)]) == list(obs.columns)
-    assert list(noisy.columns[len(obs.columns):]) == ["gt_x", "gt_y", "gt_vx", "gt_vy", "gt_gap"]
+    assert list(noisy.columns[: len(obs.columns)]) == list(obs.columns)
+    assert list(noisy.columns[len(obs.columns) :]) == ["gt_x", "gt_y", "gt_vx", "gt_vy", "gt_gap"]
 
 
 def test_without_noise_the_state_is_the_true_state_at_the_measurement_time(sample):
@@ -196,7 +217,7 @@ def test_without_noise_the_state_is_the_true_state_at_the_measurement_time(sampl
 def test_other_sigma_for_one_origin(sample):
     obs, truth = sample
     noisy = apply_noise(obs, truth, NoiseModel(overrides={"radar": (0.0, 0.0)}))
-    assert (noisy["meas_src"] == "radar").all()                 # the sample has radars only
+    assert (noisy["meas_src"] == "radar").all()  # the sample has radars only
     assert (noisy["x"] == noisy["gt_x"]).all() and (noisy["P11"] == 0.0).all()
 
 

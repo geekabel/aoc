@@ -1,4 +1,7 @@
-"""The CPM bytes of the control runs split by what they carry: the header, the stopped objects and the moving objects."""
+"""The CPM bytes of the control runs split by what they carry: the
+header, the stopped objects and the moving objects.
+"""
+
 from __future__ import annotations
 
 import argparse
@@ -11,7 +14,7 @@ import pandas as pd
 
 from aoc.analysis import control, grid, rulecheck
 
-STOPPED_SPEED = 0.5                                  # m/s, the state of the rule (AocCpService.ned stoppedSpeed)
+STOPPED_SPEED = 0.5  # m/s, the state of the rule (AocCpService.ned stoppedSpeed)
 PARTS = ("header", "stopped", "moving")
 AOC_RULES = ("aoc", "aoc2", "aocdev")
 
@@ -53,15 +56,27 @@ def run_split(folder: str, warmup: float = 60.0) -> dict:
     o["state"] = np.where(o["speed"] < STOPPED_SPEED, "stopped", "moving")
     counts = o.groupby("state").size().reindex(["stopped", "moving"], fill_value=0)
     by_class = o.groupby(["class", "state"]).size()
-    out = dict(seconds=round(t_end - warmup, 1), senders=int(len(senders)), present_s=round(present, 1),
-               cpms_per_sender_s=round(len(t) / present, 4), objects_per_cpm=round(float(t["n_objects"].mean()), 3) if len(t) else np.nan,
-               inclusions_stopped_per_sender_s=round(counts["stopped"] / present, 4), inclusions_moving_per_sender_s=round(counts["moving"] / present, 4),
-               bytes_per_object=round(slope, 2) if np.isfinite(slope) else np.nan, header_bytes=round(header, 2) if np.isfinite(header) else np.nan,
-               fit_residual=round(residual, 4) if np.isfinite(residual) else np.nan, bytes_per_sender_s=round(bytes_total / present, 2))
+    out = dict(
+        seconds=round(t_end - warmup, 1),
+        senders=int(len(senders)),
+        present_s=round(present, 1),
+        cpms_per_sender_s=round(len(t) / present, 4),
+        objects_per_cpm=round(float(t["n_objects"].mean()), 3) if len(t) else np.nan,
+        inclusions_stopped_per_sender_s=round(counts["stopped"] / present, 4),
+        inclusions_moving_per_sender_s=round(counts["moving"] / present, 4),
+        bytes_per_object=round(slope, 2) if np.isfinite(slope) else np.nan,
+        header_bytes=round(header, 2) if np.isfinite(header) else np.nan,
+        fit_residual=round(residual, 4) if np.isfinite(residual) else np.nan,
+        bytes_per_sender_s=round(bytes_total / present, 2),
+    )
     if np.isfinite(slope):
         stopped_b, moving_b = slope * counts["stopped"], slope * counts["moving"]
-        header_b = bytes_total - stopped_b - moving_b                  # the header takes the rest, residual included
-        out.update(bytes_header=round(header_b / present, 2), bytes_stopped=round(stopped_b / present, 2), bytes_moving=round(moving_b / present, 2))
+        header_b = bytes_total - stopped_b - moving_b  # the header takes the rest, residual included
+        out.update(
+            bytes_header=round(header_b / present, 2),
+            bytes_stopped=round(stopped_b / present, 2),
+            bytes_moving=round(moving_b / present, 2),
+        )
     else:
         out.update(bytes_header=np.nan, bytes_stopped=np.nan, bytes_moving=np.nan)
     for (cls, state), n in by_class.items():
@@ -76,11 +91,15 @@ def _job(args):
     try:
         out = run_split(folder, warmup)
         return dict(run=run, **{k: cell[k] for k in design.names}, seed=cell["seed"], **out)
-    except Exception as exc:                                             # one bad run does not stop the grid
-        return dict(run=run, **{k: cell[k] for k in design.names}, seed=cell["seed"], error="%s: %s" % (type(exc).__name__, exc))
+    except Exception as exc:  # one bad run does not stop the grid
+        return dict(
+            run=run, **{k: cell[k] for k in design.names}, seed=cell["seed"], error="%s: %s" % (type(exc).__name__, exc)
+        )
 
 
-def collect(root: str, warmup: float = 60.0, jobs: int = 1, design: grid.Design = grid.CONTROL, log=print) -> pd.DataFrame:
+def collect(
+    root: str, warmup: float = 60.0, jobs: int = 1, design: grid.Design = grid.CONTROL, log=print
+) -> pd.DataFrame:
     found = control.find_runs(root, design)
     if found.empty:
         raise SystemExit("no exported run of the design %s under %s" % (design.config, root))
@@ -107,11 +126,20 @@ def cells(runs: pd.DataFrame, design: grid.Design = grid.CONTROL) -> pd.DataFram
     return out.reset_index()
 
 
-def pairs(runs: pd.DataFrame, reference: str = "etsi", rules=AOC_RULES, design: grid.Design = grid.CONTROL) -> pd.DataFrame:
+def pairs(
+    runs: pd.DataFrame, reference: str = "etsi", rules=AOC_RULES, design: grid.Design = grid.CONTROL
+) -> pd.DataFrame:
     """Per condition and rule: the bytes per sender-second saved against the reference, split by part, mean over the
     common seeds; the share of the saving in the stopped objects."""
     cond = [k for k in design.names if k != "rule"]
-    cols = ["bytes_per_sender_s", "bytes_header", "bytes_stopped", "bytes_moving", "inclusions_stopped_per_sender_s", "inclusions_moving_per_sender_s"]
+    cols = [
+        "bytes_per_sender_s",
+        "bytes_header",
+        "bytes_stopped",
+        "bytes_moving",
+        "inclusions_stopped_per_sender_s",
+        "inclusions_moving_per_sender_s",
+    ]
     ref = runs[runs["rule"] == reference].set_index(cond + ["seed"])[cols]
     rows = []
     for rule in rules:
@@ -124,48 +152,96 @@ def pairs(runs: pd.DataFrame, reference: str = "etsi", rules=AOC_RULES, design: 
             saved = m["bytes_per_sender_s_ref"] - m["bytes_per_sender_s_rule"]
             saved_parts = {p: m["bytes_%s_ref" % p] - m["bytes_%s_rule" % p] for p in PARTS}
             row = dict(zip(cond, key if isinstance(key, tuple) else (key,)))
-            row.update(rule=rule, reference=reference, seeds=int(len(part)),
-                       bytes_ref=round(m["bytes_per_sender_s_ref"], 1), bytes_rule=round(m["bytes_per_sender_s_rule"], 1),
-                       ratio=round(m["bytes_per_sender_s_rule"] / m["bytes_per_sender_s_ref"], 3), saved=round(saved, 1),
-                       **{"saved_%s" % p: round(v, 1) for p, v in saved_parts.items()},
-                       share_stopped=round(saved_parts["stopped"] / saved, 3) if saved > 0 else np.nan,
-                       share_moving=round(saved_parts["moving"] / saved, 3) if saved > 0 else np.nan,
-                       share_header=round(saved_parts["header"] / saved, 3) if saved > 0 else np.nan,
-                       stopped_ratio=round(m["inclusions_stopped_per_sender_s_rule"] / m["inclusions_stopped_per_sender_s_ref"], 3)
-                       if m["inclusions_stopped_per_sender_s_ref"] > 0 else np.nan,
-                       moving_ratio=round(m["inclusions_moving_per_sender_s_rule"] / m["inclusions_moving_per_sender_s_ref"], 3)
-                       if m["inclusions_moving_per_sender_s_ref"] > 0 else np.nan)
+            row.update(
+                rule=rule,
+                reference=reference,
+                seeds=int(len(part)),
+                bytes_ref=round(m["bytes_per_sender_s_ref"], 1),
+                bytes_rule=round(m["bytes_per_sender_s_rule"], 1),
+                ratio=round(m["bytes_per_sender_s_rule"] / m["bytes_per_sender_s_ref"], 3),
+                saved=round(saved, 1),
+                **{"saved_%s" % p: round(v, 1) for p, v in saved_parts.items()},
+                share_stopped=round(saved_parts["stopped"] / saved, 3) if saved > 0 else np.nan,
+                share_moving=round(saved_parts["moving"] / saved, 3) if saved > 0 else np.nan,
+                share_header=round(saved_parts["header"] / saved, 3) if saved > 0 else np.nan,
+                stopped_ratio=round(
+                    m["inclusions_stopped_per_sender_s_rule"] / m["inclusions_stopped_per_sender_s_ref"], 3
+                )
+                if m["inclusions_stopped_per_sender_s_ref"] > 0
+                else np.nan,
+                moving_ratio=round(
+                    m["inclusions_moving_per_sender_s_rule"] / m["inclusions_moving_per_sender_s_ref"], 3
+                )
+                if m["inclusions_moving_per_sender_s_ref"] > 0
+                else np.nan,
+            )
             rows.append(row)
     return pd.DataFrame(rows)
 
 
 def format_summary(cells_table: pd.DataFrame, pairs_table: pd.DataFrame, reference: str) -> str:
-    lines = ["Where the CPM bytes go (per sender-second, mean over the seeds; bytes per object fitted on the CPMs of each run)", ""]
+    lines = [
+        "Where the CPM bytes go (per sender-second, mean over the seeds; bytes per object fitted on the CPMs of each "
+        "run)",
+        "",
+    ]
     c = cells_table
     for rule in [reference] + [r for r in AOC_RULES if r in set(c["rule"])]:
         part = c[c["rule"] == rule]
         if part.empty:
             continue
-        lines.append("%-8s bytes %6.0f = header %5.0f + stopped %5.0f + moving %5.0f   (bytes per object %5.1f, header %5.1f, fit residual %.3f)" % (
-            rule, part["bytes_per_sender_s"].mean(), part["bytes_header"].mean(), part["bytes_stopped"].mean(), part["bytes_moving"].mean(),
-            part["bytes_per_object"].mean(), part["header_bytes"].mean(), part["fit_residual"].mean()))
+        lines.append(
+            "%-8s bytes %6.0f = header %5.0f + stopped %5.0f + moving %5.0f   (bytes per object %5.1f, header %5.1f, "
+            "fit residual %.3f)"
+            % (
+                rule,
+                part["bytes_per_sender_s"].mean(),
+                part["bytes_header"].mean(),
+                part["bytes_stopped"].mean(),
+                part["bytes_moving"].mean(),
+                part["bytes_per_object"].mean(),
+                part["header_bytes"].mean(),
+                part["fit_residual"].mean(),
+            )
+        )
     lines.append("")
     p = pairs_table
     for rule in [r for r in AOC_RULES if r in set(p["rule"])]:
         part = p[p["rule"] == rule]
         for load, sub in part.groupby("load"):
-            lines.append("%s against %s at load %s: saves %.0f to %.0f bytes per sender-second (ratio %.2f to %.2f); "
-                         "of the saving, stopped objects %.0f to %.0f %%, moving objects %.0f to %.0f %%, header %.0f to %.0f %%; "
-                         "inclusions of stopped objects at %.2f to %.2f of %s, moving at %.2f to %.2f" % (
-                             rule, reference, load, sub["saved"].min(), sub["saved"].max(), sub["ratio"].min(), sub["ratio"].max(),
-                             100 * sub["share_stopped"].min(), 100 * sub["share_stopped"].max(), 100 * sub["share_moving"].min(), 100 * sub["share_moving"].max(),
-                             100 * sub["share_header"].min(), 100 * sub["share_header"].max(), sub["stopped_ratio"].min(), sub["stopped_ratio"].max(), reference,
-                             sub["moving_ratio"].min(), sub["moving_ratio"].max()))
+            lines.append(
+                "%s against %s at load %s: saves %.0f to %.0f bytes per sender-second (ratio %.2f to %.2f); "
+                "of the saving, stopped objects %.0f to %.0f %%, moving objects %.0f to %.0f %%, header %.0f to %.0f "
+                "%%; "
+                "inclusions of stopped objects at %.2f to %.2f of %s, moving at %.2f to %.2f"
+                % (
+                    rule,
+                    reference,
+                    load,
+                    sub["saved"].min(),
+                    sub["saved"].max(),
+                    sub["ratio"].min(),
+                    sub["ratio"].max(),
+                    100 * sub["share_stopped"].min(),
+                    100 * sub["share_stopped"].max(),
+                    100 * sub["share_moving"].min(),
+                    100 * sub["share_moving"].max(),
+                    100 * sub["share_header"].min(),
+                    100 * sub["share_header"].max(),
+                    sub["stopped_ratio"].min(),
+                    sub["stopped_ratio"].max(),
+                    reference,
+                    sub["moving_ratio"].min(),
+                    sub["moving_ratio"].max(),
+                )
+            )
     return "\n".join(lines) + "\n"
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="The CPM bytes of the control grid split by the state of the objects reported")
+    ap = argparse.ArgumentParser(
+        description="The CPM bytes of the control grid split by the state of the objects reported"
+    )
     ap.add_argument("root", help="the folder of the exported control runs (aoc-control-N)")
     ap.add_argument("--out", default=os.path.join("results", "p1", "bytes_by_state"))
     ap.add_argument("--warmup", type=float, default=60.0)
@@ -184,7 +260,9 @@ def main(argv=None):
     text = format_summary(cells_table, pairs_table, args.reference)
     open(os.path.join(args.out, "summary.txt"), "w").write(text)
     sys.stdout.write(text)
-    print("written: %s (runs_state.csv, cells_state.csv, pairs_state.csv, summary.txt); %d runs" % (args.out, len(runs)))
+    print(
+        "written: %s (runs_state.csv, cells_state.csv, pairs_state.csv, summary.txt); %d runs" % (args.out, len(runs))
+    )
 
 
 if __name__ == "__main__":

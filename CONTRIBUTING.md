@@ -40,6 +40,7 @@ checked by `ruff` (`make lint`). On top of them:
 - Comments say why, not what. A comment that repeats the code is removed.
 - Names say what the thing is, in plain words: `range_band`, `delay_s`, `loss_rate`; no `bin`, `tmp`, `aux`, `val`.
   A unit goes in the name when it is not obvious (`age_s`, `range_m`).
+- Lines stay within 120 columns (`ruff format` does it for the code; wrap comments and docstrings by hand).
 - Functions do one thing. A function above about 60 lines or a module above about 500 lines is split.
 - Tests live in `tests/`, one file per module, named after what they check.
 - Nothing from the papers, the theory note, the results or the figures goes into this repository; they live

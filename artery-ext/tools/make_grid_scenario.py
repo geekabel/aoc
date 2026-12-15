@@ -50,6 +50,7 @@ ratio from 0.12 to 0.15 only).
 
 Needs only the Python standard library.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -59,18 +60,22 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT = ROOT / "artery-ext" / "grid"
 
-DENSITIES = {"low": 250.0, "medium": 450.0, "high": 700.0}     # vehicles per hour per approach, three approaches (about 15, 25 and 40 cars)
-PENETRATIONS = (25, 100)                                           # the control grid: the share of the cars with V2X, drawn in the route file
-CONTROL_DENSITIES = ("low", "high")                                # the control grid runs two of the three densities
-LOAD_STATIONS = (0, 12, 24, 36)                                   # the control grid: the load stations around the junction
-LOAD_GRID = 6                                                      # the stations stand on a 6 x 6 grid ...
-LOAD_SPACING = 80.0                                                # ... with 80 m between them, centred on the junction
-CENTRE = (300.42, 299.50)                                          # the junction C of the road (vru.net.xml)
-CYCLE = 90.0                                                      # the light cycle of the junction (s), north-south green first
-STARTS = (CYCLE, 2 * CYCLE, 3 * CYCLE)                            # the events start at the start of a cycle, like C5 at 0 s
-EVENTS = tuple(t + 16.6 for t in STARTS)                          # the pedestrian comes out of the alley at these times (s)
+DENSITIES = {
+    "low": 250.0,
+    "medium": 450.0,
+    "high": 700.0,
+}  # vehicles per hour per approach, three approaches (about 15, 25 and 40 cars)
+PENETRATIONS = (25, 100)  # the control grid: the share of the cars with V2X, drawn in the route file
+CONTROL_DENSITIES = ("low", "high")  # the control grid runs two of the three densities
+LOAD_STATIONS = (0, 12, 24, 36)  # the control grid: the load stations around the junction
+LOAD_GRID = 6  # the stations stand on a 6 x 6 grid ...
+LOAD_SPACING = 80.0  # ... with 80 m between them, centred on the junction
+CENTRE = (300.42, 299.50)  # the junction C of the road (vru.net.xml)
+CYCLE = 90.0  # the light cycle of the junction (s), north-south green first
+STARTS = (CYCLE, 2 * CYCLE, 3 * CYCLE)  # the events start at the start of a cycle, like C5 at 0 s
+EVENTS = tuple(t + 16.6 for t in STARTS)  # the pedestrian comes out of the alley at these times (s)
 DURATION = 330.0
-TURNS = (("N", 0.6), ("R", 0.2), ("L", 0.2))                     # straight, right, left
+TURNS = (("N", 0.6), ("R", 0.2), ("L", 0.2))  # straight, right, left
 
 # the legs: approach edges to the centre and exit edges from it, in the order north, east, south, west
 LEGS = {
@@ -90,31 +95,47 @@ def route_edges(frm: str, to: str) -> str:
 
 def header(density: str, rate: float, pen: int | None = None) -> str:
     if pen is None:
-        what = "<!-- Core grid of the plan (task D1), density %s: %.0f vehicles per hour on each of the north, east and west approaches," % (density, rate)
+        what = (
+            "<!-- Core grid of the plan (task D1), density %s: %.0f vehicles per hour on each of the north, east and "
+            "west approaches," % (density, rate)
+        )
     else:
-        what = ("<!-- Control grid of the plan (task E2), density %s, penetration %d %%: %.0f vehicles per hour on each of the north, east and west "
-                "approaches, %.0f of them with V2X (the flows eq_*) and %.0f without (bg_*)," % (density, pen, rate, rate * pen / 100.0, rate * (100 - pen) / 100.0))
-    return "\n".join([
-        '<?xml version="1.0" encoding="UTF-8"?>',
-        "<!-- Written by artery-ext/tools/make_grid_scenario.py. Do not edit by hand. -->",
-        what,
-        "     random arrivals, 60% straight, 20% right, 20% left; the south approach carries the event vehicles only;",
-        "     the event of C5 three times (started at %s s, the pedestrian out of the alley 16.6 s later). -->" % ", ".join("%.0f" % t for t in STARTS),
-        "<routes>",
-        '    <vType id="car" vClass="passenger" length="4.5" width="1.8" height="1.5" maxSpeed="13.89" speedFactor="1.0" speedDev="0.0"',
-        '           sigma="0.0" accel="2.6" decel="4.5" minGap="2.5" tau="1.0" lcKeepRight="0" lcSpeedGain="0" lcStrategic="1"/>',
-        '    <vType id="flow" vClass="passenger" length="4.5" width="1.8" height="1.5" maxSpeed="13.89" speedFactor="1.0" speedDev="0.1"',
-        '           sigma="0.5" accel="2.6" decel="4.5" minGap="2.5" tau="1.0"/>',
-        '    <vType id="truck" vClass="truck" length="12.0" width="2.5" height="4.0" maxSpeed="13.89" speedFactor="1.0" speedDev="0.0"',
-        '           sigma="0.0" accel="1.0" decel="4.0" minGap="2.5" tau="1.0" guiShape="truck"/>',
-        '    <vType id="ped" vClass="pedestrian" length="0.5" width="0.5" height="1.7" maxSpeed="1.4" speedFactor="1.0" speedDev="0.0"/>',
-        "",
-        '    <route id="northbound" edges="S0S1 S1C CN0"/>',
-        '    <route id="southbound" edges="N0C CS1 S1S0"/>',
-    ])
+        what = (
+            "<!-- Control grid of the plan (task E2), density %s, penetration %d %%: %.0f vehicles per hour on each "
+            "of the north, east and west "
+            "approaches, %.0f of them with V2X (the flows eq_*) and %.0f without (bg_*),"
+            % (density, pen, rate, rate * pen / 100.0, rate * (100 - pen) / 100.0)
+        )
+    return "\n".join(
+        [
+            '<?xml version="1.0" encoding="UTF-8"?>',
+            "<!-- Written by artery-ext/tools/make_grid_scenario.py. Do not edit by hand. -->",
+            what,
+            "     random arrivals, 60% straight, 20% right, 20% left; the south approach carries the event vehicles "
+            "only;",
+            "     the event of C5 three times (started at %s s, the pedestrian out of the alley 16.6 s later). -->"
+            % ", ".join("%.0f" % t for t in STARTS),
+            "<routes>",
+            '    <vType id="car" vClass="passenger" length="4.5" width="1.8" height="1.5" maxSpeed="13.89" '
+            'speedFactor="1.0" speedDev="0.0"',
+            '           sigma="0.0" accel="2.6" decel="4.5" minGap="2.5" tau="1.0" lcKeepRight="0" lcSpeedGain="0" '
+            'lcStrategic="1"/>',
+            '    <vType id="flow" vClass="passenger" length="4.5" width="1.8" height="1.5" maxSpeed="13.89" '
+            'speedFactor="1.0" speedDev="0.1"',
+            '           sigma="0.5" accel="2.6" decel="4.5" minGap="2.5" tau="1.0"/>',
+            '    <vType id="truck" vClass="truck" length="12.0" width="2.5" height="4.0" maxSpeed="13.89" '
+            'speedFactor="1.0" speedDev="0.0"',
+            '           sigma="0.0" accel="1.0" decel="4.0" minGap="2.5" tau="1.0" guiShape="truck"/>',
+            '    <vType id="ped" vClass="pedestrian" length="0.5" width="0.5" height="1.7" maxSpeed="1.4" '
+            'speedFactor="1.0" speedDev="0.0"/>',
+            "",
+            '    <route id="northbound" edges="S0S1 S1C CN0"/>',
+            '    <route id="southbound" edges="N0C CS1 S1S0"/>',
+        ]
+    )
 
 
-FLOW_LEGS = ("N", "E", "W")                                       # the south approach carries the event vehicles only
+FLOW_LEGS = ("N", "E", "W")  # the south approach carries the event vehicles only
 
 
 def distributions() -> list:
@@ -125,7 +146,9 @@ def distributions() -> list:
         lines.append('    <routeDistribution id="from_%s">' % leg)
         for turn, share in TURNS:
             to = info["straight"] if turn == "N" else (info["right"] if turn == "R" else info["left"])
-            lines.append('        <route id="%s_%s" edges="%s" probability="%.1f"/>' % (leg, to, route_edges(leg, to), share))
+            lines.append(
+                '        <route id="%s_%s" edges="%s" probability="%.1f"/>' % (leg, to, route_edges(leg, to), share)
+            )
         lines.append("    </routeDistribution>")
     return lines
 
@@ -133,11 +156,22 @@ def distributions() -> list:
 def event_vehicles(k: int, t: float) -> list:
     """The actors of one event, from the timing of C5 (the pedestrian out of the alley at t)."""
     tag = "_%d" % k
-    car = '    <vehicle id="%s%s" type="car" route="%s" depart="%.1f" departLane="2" departPos="%.1f" departSpeed="13.89"/>'
+    car = (
+        '    <vehicle id="%s%s" type="car" route="%s" depart="%.1f" departLane="2" departPos="%.1f" '
+        'departSpeed="13.89"/>'
+    )
     return [
-        (t - 45.0, '    <vehicle id="truck%s" type="truck" route="northbound" depart="%.1f" departLane="1" departPos="0.0" departSpeed="13.89">'
-                   '<stop lane="S0S1_1" endPos="246.8" duration="50"/></vehicle>' % (tag, t - 45.0)),
-        (t - 16.6, '    <person id="ped%s" type="ped" depart="%.1f" departPos="20.0"><walk from="alley" to="S1S0" arrivalPos="80.0"/></person>' % (tag, t - 16.6)),
+        (
+            t - 45.0,
+            '    <vehicle id="truck%s" type="truck" route="northbound" depart="%.1f" departLane="1" departPos="0.0" '
+            'departSpeed="13.89">'
+            '<stop lane="S0S1_1" endPos="246.8" duration="50"/></vehicle>' % (tag, t - 45.0),
+        ),
+        (
+            t - 16.6,
+            '    <person id="ped%s" type="ped" depart="%.1f" departPos="20.0"><walk from="alley" to="S1S0" '
+            'arrivalPos="80.0"/></person>' % (tag, t - 16.6),
+        ),
         (t - 16.6, car % ("helper_a", tag, "southbound", t - 16.6, 40.0)),
         (t - 16.1, car % ("helper_b", tag, "northbound", t - 16.1, 90.0)),
         (t - 13.1, car % ("ego", tag, "northbound", t - 13.1, 0.0)),
@@ -155,8 +189,13 @@ def flows(rate: float, pen: int | None = None) -> list:
         for kind, part in parts:
             if part <= 0.0:
                 continue
-            lines.append((0.0, '    <flow id="%s_%s" type="flow" route="from_%s" begin="0" end="%.0f" period="exp(%.5f)" departLane="best" departSpeed="max"/>'
-                          % (kind, leg, leg, DURATION, part / 3600.0)))
+            lines.append(
+                (
+                    0.0,
+                    '    <flow id="%s_%s" type="flow" route="from_%s" begin="0" end="%.0f" period="exp(%.5f)" '
+                    'departLane="best" departSpeed="max"/>' % (kind, leg, leg, DURATION, part / 3600.0),
+                )
+            )
     return lines
 
 
@@ -165,38 +204,47 @@ def routes_xml(density: str, pen: int | None = None) -> str:
     items = flows(rate, pen)
     for k, t in enumerate(EVENTS, start=1):
         items.extend(event_vehicles(k, t))
-    items.sort(key=lambda item: item[0])                       # SUMO wants the file sorted by departure
-    lines = [header(density, rate, pen)] + distributions() + ["", "    <!-- the events of C5 and the background flows, sorted by departure -->"]
+    items.sort(key=lambda item: item[0])  # SUMO wants the file sorted by departure
+    lines = (
+        [header(density, rate, pen)]
+        + distributions()
+        + ["", "    <!-- the events of C5 and the background flows, sorted by departure -->"]
+    )
     lines += [text for _, text in items]
     lines.append("</routes>")
     return "\n".join(lines) + "\n"
 
 
 def sumocfg_xml(name: str) -> str:
-    return "\n".join([
-        '<?xml version="1.0" encoding="UTF-8"?>',
-        "<!-- Written by artery-ext/tools/make_grid_scenario.py. Do not edit by hand. -->",
-        "<configuration>",
-        "    <input>",
-        '        <net-file value="vru.net.xml"/>',
-        '        <route-files value="%s.rou.xml"/>' % name,
-        '        <additional-files value="vru.poly.xml"/>',
-        "    </input>",
-        "    <time>",
-        '        <begin value="0"/>',
-        '        <step-length value="0.1"/>',
-        "    </time>",
-        "    <processing>",
-        '        <collision.action value="warn"/>',
-        '        <time-to-teleport value="-1"/>',
-        '        <pedestrian.model value="striping"/>',
-        "    </processing>",
-        "    <report>",
-        '        <verbose value="false"/>',
-        '        <no-step-log value="true"/>',
-        "    </report>",
-        "</configuration>",
-    ]) + "\n"
+    return (
+        "\n".join(
+            [
+                '<?xml version="1.0" encoding="UTF-8"?>',
+                "<!-- Written by artery-ext/tools/make_grid_scenario.py. Do not edit by hand. -->",
+                "<configuration>",
+                "    <input>",
+                '        <net-file value="vru.net.xml"/>',
+                '        <route-files value="%s.rou.xml"/>' % name,
+                '        <additional-files value="vru.poly.xml"/>',
+                "    </input>",
+                "    <time>",
+                '        <begin value="0"/>',
+                '        <step-length value="0.1"/>',
+                "    </time>",
+                "    <processing>",
+                '        <collision.action value="warn"/>',
+                '        <time-to-teleport value="-1"/>',
+                '        <pedestrian.model value="striping"/>',
+                "    </processing>",
+                "    <report>",
+                '        <verbose value="false"/>',
+                '        <no-step-log value="true"/>',
+                "    </report>",
+                "</configuration>",
+            ]
+        )
+        + "\n"
+    )
 
 
 def load_stations_xml(n: int) -> str:
@@ -208,10 +256,13 @@ def load_stations_xml(n: int) -> str:
             x, y = CENTRE[0] + (i - half) * LOAD_SPACING, CENTRE[1] + (j - half) * LOAD_SPACING
             points.append(((x - CENTRE[0]) ** 2 + (y - CENTRE[1]) ** 2, i, j, x, y))
     points.sort()
-    lines = ['<?xml version="1.0" encoding="UTF-8"?>',
-             "<!-- Written by artery-ext/tools/make_grid_scenario.py. Do not edit by hand. -->",
-             "<!-- Control grid of the plan (task E2): %d load stations around the junction, on a grid of %.0f m, the closest first. -->" % (n, LOAD_SPACING),
-             "<nodes>"]
+    lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        "<!-- Written by artery-ext/tools/make_grid_scenario.py. Do not edit by hand. -->",
+        "<!-- Control grid of the plan (task E2): %d load stations around the junction, on a grid of %.0f m, the "
+        "closest first. -->" % (n, LOAD_SPACING),
+        "<nodes>",
+    ]
     for _, i, j, x, y in points[:n]:
         lines.append('    <rsu id="load_%d_%d" positionX="%.2f" positionY="%.2f"/>' % (i, j, x, y))
     lines.append("</nodes>")
@@ -225,7 +276,7 @@ def files() -> dict:
     for density in DENSITIES:
         out["grid_%s.rou.xml" % density] = routes_xml(density)
         out["grid_%s.sumo.cfg" % density] = sumocfg_xml("grid_%s" % density)
-        for pen in (PENETRATIONS if density in CONTROL_DENSITIES else ()):
+        for pen in PENETRATIONS if density in CONTROL_DENSITIES else ():
             name = "control_%s_p%d" % (density, pen)
             out[name + ".rou.xml"] = routes_xml(density, pen)
             out[name + ".sumo.cfg"] = sumocfg_xml(name)
@@ -233,7 +284,9 @@ def files() -> dict:
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Write the SUMO route files and configurations of the core grid and of the control grid.")
+    ap = argparse.ArgumentParser(
+        description="Write the SUMO route files and configurations of the core grid and of the control grid."
+    )
     ap.add_argument("--check", action="store_true", help="write nothing; exit with 1 if a file is out of date")
     ap.add_argument("--out", default=str(OUT), help="output folder (default: artery-ext/grid)")
     args = ap.parse_args(argv)

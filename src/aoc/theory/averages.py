@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """The average confidence under periodic and random updates with loss, exact and with the plateau formula."""
+
 import json
 import math
 
@@ -9,7 +10,7 @@ from scipy import integrate
 from . import reliability as a2
 
 EPS = a2.EPS
-D0_DELAY = a2.D0            # 0.13 s
+D0_DELAY = a2.D0  # 0.13 s
 RATES = (1.0, 2.0, 5.0, 10.0)
 LOSSES = (0.0, 0.1, 0.3, 0.5)
 
@@ -51,8 +52,8 @@ def e_plateau_periodic(T, p, D0, tau2, d0=0.0):
     x = math.exp(-T / tau2)
     if d0 > D0:
         return math.exp(-(d0 - D0) / tau2) * (1.0 - p) * tau2 * (1.0 - x) / (T * (1.0 - p * x))
-    Dp = D0 - d0                      # plateau left after the reception delay
-    m = math.floor(Dp / T)            # whole periods inside the plateau
+    Dp = D0 - d0  # plateau left after the reception delay
+    m = math.floor(Dp / T)  # whole periods inside the plateau
     r = Dp - m * T
     inner = r / T + (tau2 / T) * (1.0 - (1.0 - p) * math.exp(-(T - r) / tau2) / (1.0 - p * x))
     return 1.0 - p**m + (1.0 - p) * p**m * inner
@@ -125,7 +126,10 @@ def main():
             mean_th = mean_age_poisson(lam, p) if kind == "poisson" else mean_age_periodic(1.0 / lam, p)
             gap = float(np.max(np.abs(emp - th)))
             worst = max(worst, gap)
-            print(f"   {kind:8s} rate {lam:4.1f} Hz, p = {p:.1f}: CDF gap {gap:.4f}, mean age {ages.mean():.4f} s (formula {mean_th:.4f} s)")
+            print(
+                f"   {kind:8s} rate {lam:4.1f} Hz, p = {p:.1f}: CDF gap {gap:.4f}, "
+                f"mean age {ages.mean():.4f} s (formula {mean_th:.4f} s)"
+            )
     res["age_cdf_worst_gap"] = worst
 
     print("=" * 86)
@@ -137,8 +141,11 @@ def main():
             for kind in ("poisson", "periodic"):
                 ages = simulate_ages(kind, lam, p, seed=7)
                 sim = float(np.mean(a2.plateau_alpha(D0_DELAY + ages, D0, tau2)))
-                cf = (e_plateau_poisson(lam, p, D0, tau2, D0_DELAY) if kind == "poisson"
-                      else e_plateau_periodic(1.0 / lam, p, D0, tau2, D0_DELAY))
+                cf = (
+                    e_plateau_poisson(lam, p, D0, tau2, D0_DELAY)
+                    if kind == "poisson"
+                    else e_plateau_periodic(1.0 / lam, p, D0, tau2, D0_DELAY)
+                )
                 worst = max(worst, abs(sim - cf))
     print(f"   largest gap over 24 cases: {worst:.4f} (simulation noise is about 0.001)")
     res["algebra_worst_gap"] = worst
@@ -174,10 +181,18 @@ def main():
                     rel = abs(v[key] - ex) / ex
                     if rel > worst_e[key][0]:
                         worst_e[key] = (rel, (lam, p))
-        res["classes"][name] = {"D0": D0, "tau2": tau2, "tau": tau[name], "grid": rows,
-                                "worst": {k: {"rel": w[0], "at": w[1]} for k, w in worst_e.items()}}
+        res["classes"][name] = {
+            "D0": D0,
+            "tau2": tau2,
+            "tau": tau[name],
+            "grid": rows,
+            "worst": {k: {"rel": w[0], "at": w[1]} for k, w in worst_e.items()},
+        }
         fmt = lambda w: f"{100 * w[0]:5.1f}% at {w[1][0]:g} Hz, p={w[1][1]:g}"
-        print(f"   {name:18s} | {fmt(worst_e['pp']):>14s} {fmt(worst_e['ep']):>16s} | {fmt(worst_e['pt']):>14s} {fmt(worst_e['et']):>16s}")
+        print(
+            f"   {name:18s} | {fmt(worst_e['pp']):>14s} {fmt(worst_e['ep']):>16s} | "
+            f"{fmt(worst_e['pt']):>14s} {fmt(worst_e['et']):>16s}"
+        )
 
     print("=" * 86)
     print("4. Values of E[alpha] for the pedestrian (exact value / plateau formula)")

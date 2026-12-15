@@ -3,6 +3,7 @@
 tests/data/run_example_sensors   14 s, the sensors of the Artery example (radars, CAM sensor, see-through sensor)
 tests/data/run_aoc_sensors       14 s, the sensors of artery-ext/config/sensors-aoc.xml (radars only)
 """
+
 import json
 import pathlib
 
@@ -13,17 +14,52 @@ from aoc.io import export, schema
 
 # The 27 columns of the logging schema of the Plan, in the order of the Plan.
 PLAN_COLUMNS = [
-    "run_id", "seed", "t_sim", "rx_station", "src", "tx_station",
-    "obj_id", "class", "x", "y", "vx", "vy", "P11", "P12", "P22", "Pv11", "Pv22",
-    "exist_score", "sender_conf", "t_meas", "t_rx", "age",
-    "cbr", "dcc_state", "pdr_window", "weather", "gt_match_id",
+    "run_id",
+    "seed",
+    "t_sim",
+    "rx_station",
+    "src",
+    "tx_station",
+    "obj_id",
+    "class",
+    "x",
+    "y",
+    "vx",
+    "vy",
+    "P11",
+    "P12",
+    "P22",
+    "Pv11",
+    "Pv22",
+    "exist_score",
+    "sender_conf",
+    "t_meas",
+    "t_rx",
+    "age",
+    "cbr",
+    "dcc_state",
+    "pdr_window",
+    "weather",
+    "gt_match_id",
 ]
 
 EXPECTED = {
-    "run_example_sensors": {"cpm_tx": 390, "cpm_rx": 935, "cpm_obj": 318, "local": 2083, "v2x": 965,
-                            "sources": {"radar", "v2x", "see_through", "cam_msg"}},
-    "run_aoc_sensors": {"cpm_tx": 390, "cpm_rx": 943, "cpm_obj": 232, "local": 1103, "v2x": 667,
-                        "sources": {"radar", "v2x"}},
+    "run_example_sensors": {
+        "cpm_tx": 390,
+        "cpm_rx": 935,
+        "cpm_obj": 318,
+        "local": 2083,
+        "v2x": 965,
+        "sources": {"radar", "v2x", "see_through", "cam_msg"},
+    },
+    "run_aoc_sensors": {
+        "cpm_tx": 390,
+        "cpm_rx": 943,
+        "cpm_obj": 232,
+        "local": 1103,
+        "v2x": 667,
+        "sources": {"radar", "v2x"},
+    },
 }
 
 
@@ -58,7 +94,7 @@ def test_columns_of_the_observations_table(exported):
     _, out, _ = exported
     obs = pd.read_parquet(out / "observations.parquet")
     assert list(obs.columns) == [name for name, _, _ in export.OBS_COLUMNS]
-    assert list(obs.columns[:len(PLAN_COLUMNS)]) == PLAN_COLUMNS
+    assert list(obs.columns[: len(PLAN_COLUMNS)]) == PLAN_COLUMNS
 
 
 def test_times_and_ages(exported):
@@ -83,4 +119,6 @@ def test_every_object_has_a_true_object(exported):
 
 def test_schema_document_is_up_to_date():
     doc = pathlib.Path(__file__).parents[1] / "docs" / "observations_schema.md"
-    assert doc.read_text(encoding="utf-8") == schema.markdown(), "run: python -m aoc.io.schema > docs/observations_schema.md"
+    assert doc.read_text(encoding="utf-8") == schema.markdown(), (
+        "run: python -m aoc.io.schema > docs/observations_schema.md"
+    )

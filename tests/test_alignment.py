@@ -1,4 +1,5 @@
 """Tests of the time alignment (task B3)."""
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -62,12 +63,12 @@ def test_prediction_matches_simulated_motion():
     rng = np.random.default_rng(0)
     n, age, q, steps = 40_000, 1.5, 2.0, 300
     dt = age / steps
-    ex, ev = 0.3 * rng.standard_normal(n), 0.5 * rng.standard_normal(n)          # error of the estimate at time 0
-    px, pv = np.zeros(n), np.zeros(n)                                            # true motion away from constant velocity
+    ex, ev = 0.3 * rng.standard_normal(n), 0.5 * rng.standard_normal(n)  # error of the estimate at time 0
+    px, pv = np.zeros(n), np.zeros(n)  # true motion away from constant velocity
     for _ in range(steps):
         px += pv * dt
         pv += np.sqrt(q * dt) * rng.standard_normal(n)
-    error_position = ex + age * ev - px                                          # predicted minus true
+    error_position = ex + age * ev - px  # predicted minus true
     error_speed = ev - pv
     _, cov = predict(one_row(), np.array([age]), np.array([q]))
     assert error_position.var() == pytest.approx(cov[0, 0, 0], rel=0.03)
@@ -85,7 +86,7 @@ def test_bad_inputs_are_refused():
 
 
 def test_bad_covariances_and_shapes_are_refused():
-    for bad in (dict(P11=-0.01), dict(Pv22=-1.0), dict(P12=0.2)):                # 0.2 is more than sqrt(0.09 * 0.09)
+    for bad in (dict(P11=-0.01), dict(Pv22=-1.0), dict(P12=0.2)):  # 0.2 is more than sqrt(0.09 * 0.09)
         with pytest.raises(ValueError, match="variance"):
             predict(one_row(**bad), np.array([0.0]), np.array([1.0]))
     with pytest.raises(ValueError, match="variance"):
@@ -127,8 +128,15 @@ def test_align_keeps_every_object_of_the_tick(run):
 
 def test_align_of_an_empty_tick(run):
     tick = next(iter(run.replay("flow0.0")))
-    empty = type(tick)(t=tick.t, ego=tick.ego, ego_state=None, local=tick.local.iloc[:0], v2x_new=tick.v2x_new.iloc[:0],
-                       v2x=tick.v2x.iloc[:0], truth=tick.truth)
+    empty = type(tick)(
+        t=tick.t,
+        ego=tick.ego,
+        ego_state=None,
+        local=tick.local.iloc[:0],
+        v2x_new=tick.v2x_new.iloc[:0],
+        v2x=tick.v2x.iloc[:0],
+        truth=tick.truth,
+    )
     aligned = align(empty)
     assert len(aligned) == 0 and aligned.state.shape == (0, 4) and aligned.cov.shape == (0, 4, 4)
     assert "source" in aligned.objects.columns

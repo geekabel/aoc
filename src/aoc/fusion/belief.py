@@ -1,4 +1,5 @@
 """Mass functions on small frames, for many objects at once: combination rules, discount, belief and plausibility."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -103,14 +104,18 @@ def simple_support(frame: Frame, subset: str | Iterable[str], weight) -> np.ndar
         raise ValueError("a simple support needs a set that is not empty")
     table = np.zeros((len(weight), frame.n_sets))
     table[:, frame.omega] = 1.0 - weight
-    table[:, number] += weight                      # += so that the whole frame as the set keeps a total of 1
+    table[:, number] += weight  # += so that the whole frame as the set keeps a total of 1
     return table
 
 
 def is_valid(frame: Frame, masses, tolerance: float = 1e-9) -> np.ndarray:
     """True for each row that is a mass function: no negative mass, and a total of 1."""
     table = _table(frame, masses)
-    return np.isfinite(table).all(axis=1) & (table >= -tolerance).all(axis=1) & (np.abs(table.sum(axis=1) - 1.0) <= tolerance)
+    return (
+        np.isfinite(table).all(axis=1)
+        & (table >= -tolerance).all(axis=1)
+        & (np.abs(table.sum(axis=1) - 1.0) <= tolerance)
+    )
 
 
 def conflict(frame: Frame, masses) -> np.ndarray:
@@ -129,7 +134,9 @@ def plausibility(frame: Frame, masses, subset: str | Iterable[str]) -> np.ndarra
 
 
 def pignistic(frame: Frame, masses) -> np.ndarray:
-    """One probability per answer for each row: each mass shared equally between the answers of its set, the empty set left out. Shape (rows, answers)."""
+    """One probability per answer for each row: each mass shared equally between the answers of its set, the empty set
+    left out. Shape (rows, answers).
+    """
     table = _table(frame, masses)
     share = np.zeros((frame.n_sets, len(frame.elements)))
     for number in range(1, frame.n_sets):
@@ -157,7 +164,9 @@ def _per_row(values, n: int, what: str) -> np.ndarray:
 
 
 def disjunctive(frame: Frame, first, second) -> np.ndarray:
-    """The disjunctive rule, row by row: each product m1(B) m2(C) goes to the union of B and C. For two sources of which at least one is reliable."""
+    """The disjunctive rule, row by row: each product m1(B) m2(C) goes to the union of B and C. For two sources of which
+    at least one is reliable.
+    """
     a, b = _table(frame, first), _table(frame, second)
     if len(a) != len(b):
         if len(a) == 1:
@@ -177,24 +186,28 @@ def disjunctive(frame: Frame, first, second) -> np.ndarray:
 
 
 def discount(frame: Frame, masses, reliability) -> np.ndarray:
-    """Classical discounting (Shafer 1976), row by row: each mass keeps the share ``reliability``, the rest goes to the whole frame. One number for every row, or
-    one per row.
+    """Classical discounting (Shafer 1976), row by row: each mass keeps the share ``reliability``, the rest goes to the
+    whole frame. One number for every row, or one per row.
     """
     table = _table(frame, masses)
     r = _per_row(reliability, len(table), "the reliabilities")
     out = table * r[:, None]
-    out[:, frame.omega] += (1.0 - r) * table.sum(axis=1)             # the total of a mass function is 1
+    out[:, frame.omega] += (1.0 - r) * table.sum(axis=1)  # the total of a mass function is 1
     return out
 
 
 def discount_kernel(frame: Frame, contexts, reliability, n: int = 1) -> np.ndarray:
-    """The mass function that carries a contextual discounting (the discounting is the disjunctive rule with it), one row per set of reliabilities."""
+    """The mass function that carries a contextual discounting (the discounting is the disjunctive rule with it), one
+    row per set of reliabilities.
+    """
     try:
         numbers = [frame.index(context) for context in contexts]
     except TypeError:
         raise ValueError("the contexts must be sets of answers of the frame %s" % frame.name) from None
     if not numbers or 0 in numbers or len(set(numbers)) != len(numbers):
-        raise ValueError("the contexts must be different sets of answers, none of them empty, and at least one is needed")
+        raise ValueError(
+            "the contexts must be different sets of answers, none of them empty, and at least one is needed"
+        )
     if len(numbers) > 12:
         raise ValueError("at most 12 contexts")
     r = np.asarray(reliability, dtype=float)
@@ -203,7 +216,9 @@ def discount_kernel(frame: Frame, contexts, reliability, n: int = 1) -> np.ndarr
     if r.ndim == 1:
         r = np.repeat(r[None, :], n, axis=0) if len(r) == len(numbers) else r
     if r.shape != (n, len(numbers)):
-        raise ValueError("one reliability per context is needed (%d), or a table with one row per mass function" % len(numbers))
+        raise ValueError(
+            "one reliability per context is needed (%d), or a table with one row per mass function" % len(numbers)
+        )
     if not np.isfinite(r).all() or (r < 0.0).any() or (r > 1.0).any():
         raise ValueError("the reliabilities must be numbers between 0 and 1")
     kernel = np.zeros((n, frame.n_sets))
@@ -247,8 +262,8 @@ def _pair(frame: Frame, first, second) -> tuple[np.ndarray, np.ndarray]:
 
 
 def conjunctive(frame: Frame, first, second) -> np.ndarray:
-    """The conjunctive rule, row by row: each product m1(B) m2(C) goes to the intersection of B and C, the conflict stays on the empty set. For two distinct
-    sources.
+    """The conjunctive rule, row by row: each product m1(B) m2(C) goes to the intersection of B and C, the conflict
+    stays on the empty set. For two distinct sources.
     """
     a, b = _pair(frame, first, second)
     out = np.zeros_like(a)
@@ -283,26 +298,28 @@ def commonality(frame: Frame, masses) -> np.ndarray:
     """The commonality of each set, for each row: the masses of the sets that contain it (itself included)."""
     table = _table(frame, masses)
     sets = np.arange(frame.n_sets)
-    contains = (sets[:, None] & sets[None, :]) == sets[None, :]           # contains[b, a]: set b contains set a
+    contains = (sets[:, None] & sets[None, :]) == sets[None, :]  # contains[b, a]: set b contains set a
     return table @ contains.astype(float)
 
 
 def _mobius_sign(frame: Frame) -> np.ndarray:
     """sign[a, b] = (-1)^(|b| - |a|) when set b contains set a, else 0."""
     sets = np.arange(frame.n_sets)
-    contains = (sets[:, None] & sets[None, :]) == sets[:, None]           # contains[a, b]: b contains a
+    contains = (sets[:, None] & sets[None, :]) == sets[:, None]  # contains[a, b]: b contains a
     return np.where(contains, (-1.0) ** (frame.sizes[None, :] - frame.sizes[:, None]), 0.0)
 
 
 def weights(frame: Frame, masses) -> np.ndarray:
-    """The conjunctive weights of each row (Smets 1995, Denoeux 2008), one column per set; the mass functions must not be dogmatic."""
+    """The conjunctive weights of each row (Smets 1995, Denoeux 2008), one column per set; the mass functions must not
+    be dogmatic.
+    """
     table = _table(frame, masses)
     if (table[:, frame.omega] <= 0.0).any():
         raise ValueError("the weights need mass functions with some mass on the whole frame (not dogmatic)")
     if (table < -1e-9).any():
         raise ValueError("the weights need mass functions without negative masses")
     q = commonality(frame, table)
-    log_q = np.log(q)                                                     # q >= m(whole frame) > 0 for every set
+    log_q = np.log(q)  # q >= m(whole frame) > 0 for every set
     # ln w(A) = sum over the sets B that contain A of (-1)^(|B| - |A| + 1) ln q(B)
     log_w = -(log_q @ _mobius_sign(frame).T)
     log_w[:, frame.omega] = 0.0
@@ -323,7 +340,7 @@ def from_weights(frame: Frame, w) -> np.ndarray:
         raise ValueError("the weight of the whole frame must be 1")
     sets = np.arange(frame.n_sets)
     # q(C) = product over the sets B (other than the whole frame) that do not contain C of w(B)
-    not_contains = ((sets[:, None] & sets[None, :]) != sets[None, :]).astype(float)       # [b, c]: b does not contain c
+    not_contains = ((sets[:, None] & sets[None, :]) != sets[None, :]).astype(float)  # [b, c]: b does not contain c
     not_contains[frame.omega, :] = 0.0
     log_q = np.log(w) @ not_contains
     # m(A) = sum over the sets B that contain A of (-1)^(|B| - |A|) q(B)
@@ -331,15 +348,16 @@ def from_weights(frame: Frame, w) -> np.ndarray:
 
 
 def cautious(frame: Frame, first, second) -> np.ndarray:
-    """The cautious rule of Denoeux (2008), row by row: the weights combined by the minimum. For two sources that may share their information; ``normalize``
-    removes the conflict.
+    """The cautious rule of Denoeux (2008), row by row: the weights combined by the minimum. For two sources that may
+    share their information; ``normalize`` removes the conflict.
     """
     a, b = _pair(frame, first, second)
     return from_weights(frame, np.minimum(weights(frame, a), weights(frame, b)))
 
 
 def combine(frame: Frame, tables, rule=conjunctive) -> np.ndarray:
-    """Combines several tables of mass functions, row by row, with a rule (``conjunctive``, ``dempster`` or ``cautious``).
+    """Combines several tables of mass functions, row by row, with a rule (``conjunctive``, ``dempster`` or
+    ``cautious``).
 
     With no table the result is "I do not know" for one row. With one table the result is this table.
     """

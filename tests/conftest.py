@@ -1,4 +1,5 @@
 """Shared test data: the two sample runs of tests/data, exported once per test session."""
+
 import pathlib
 import subprocess
 import sys
@@ -15,7 +16,10 @@ def exported_runs(tmp_path_factory):
     out = {}
     for name in SAMPLE_RUNS:
         folder = tmp_path_factory.mktemp(name)
-        done = subprocess.run([sys.executable, "-m", "aoc.io.export", str(DATA / name), "--out", str(folder)],
-                              capture_output=True, text=True)
+        done = subprocess.run(
+            [sys.executable, "-m", "aoc.io.export", str(DATA / name), "--out", str(folder)],
+            capture_output=True,
+            text=True,
+        )
         out[name] = (folder, done)
     return out
